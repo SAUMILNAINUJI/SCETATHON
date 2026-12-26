@@ -25,6 +25,15 @@ npm run build
 - **Offline Queue (`src/services/offlineQueue.js`)**: Stores offline submissions in IndexedDB and syncs automatically when back online without duplicates.
 - **PWA (`public/manifest.webmanifest`, `public/sw.js`)**: Installable app shell with offline caching.
 
+## Camera & QR Scanner Note
+- Browser camera access requires **HTTPS** in production or **`localhost`** during local development.
+- If camera permission is denied or unavailable, Students/Staff can use the **Choose location** fallback or upload a QR image.
+
+## Deployment (Vercel / Netlify + Render + MongoDB Atlas)
+- **Database**: Create a MongoDB Atlas cluster and set `MONGODB_URI` in `server/.env`.
+- **Server (Render)**: Deploy `/server` with `npm start`, `NODE_ENV=production`, `CLIENT_URL=<your-client-url>`, `JWT_SECRET`, `CLOUDINARY_*`, and `ENABLE_DEMO_LOGIN=true`. Cross-domain `httpOnly` cookies use `SameSite=None; Secure` in production.
+- **Client (Vercel / Netlify)**: Deploy root with `npm run build` (`dist/`). `vercel.json`, `netlify.toml`, and `public/_redirects` handle SPA route rewrites.
+
 ## What Is Simulated
 - **AI Photo Check (Demo)**: Uses client-side HTML5 Canvas brightness and variance checks to flag dark/blurry images and suggest a category.
 - **Time Passing & SLA Escalation**: Admin Settings includes a **Simulate time passing (+60m)** button to test Supervisor reminders and Admin escalations.

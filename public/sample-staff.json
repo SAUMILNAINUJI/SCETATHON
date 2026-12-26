@@ -48,5 +48,6 @@
   {"staffId":"STF-147","name":"Varsha Luhar","email":"varsha.l@scet.ac.in","role":"Worker","block":"Block B"},
   {"staffId":"STF-148","name":"Yogesh Suthar","email":"yogesh.s@scet.ac.in","role":"Worker","block":"Block A"},
   {"staffId":"STF-149","name":"Zoya Mansuri","email":"zoya.m@scet.ac.in","role":"Worker","block":"Block C"},
+  {"staffId":"STF-150","name":"Komal Patel","email":"komal.p@scet.ac.in","role":"Worker","block":"Block A"},
   {"staffId":"","name":"Invalid Record Missing ID","email":"bad-email","role":"UnknownRole","block":"Block C"}
 ]

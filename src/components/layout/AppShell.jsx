@@ -61,6 +61,14 @@ export function AppShell({ children, title }) {
   const { i18n } = useTranslation();
   const [notifOpen, setNotifOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+  const syncNow = async () => {
+    const res = await offlineQueue.syncAll(dataService);
+    const remaining = await offlineQueue.getAll();
+    setPendingCount(remaining.length);
+    return res;
+  };
 
   useEffect(() => {
     const checkQueue = async () => {
@@ -72,13 +80,21 @@ export function AppShell({ children, title }) {
       }
     };
     checkQueue();
+    const poll = setInterval(checkQueue, 10000);
 
     const handleOnline = async () => {
-      const synced = await offlineQueue.syncAll(dataService);
-      if (synced > 0) setPendingCount(0);
+      setIsOnline(true);
+      await syncNow();
     };
+    const handleOffline = () => setIsOnline(false);
+
     window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      clearInterval(poll);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
 
   const navItems = ROLE_NAV[user?.role] || [];
@@ -158,8 +174,13 @@ export function AppShell({ children, title }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {!isOnline && (
+              <Badge tone="danger">Offline</Badge>
+            )}
             {pendingCount > 0 && (
-              <Badge tone="warning">Pending sync ({pendingCount})</Badge>
+              <button type="button" onClick={syncNow} className="cursor-pointer">
+                <Badge tone="warning">Pending sync ({pendingCount}) • Retry</Badge>
+              </button>
             )}
             <button
               type="button"
@@ -206,22 +227,31 @@ export function AppShell({ children, title }) {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 flex items-center justify-around px-2 py-1.5">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 flex items-center justify-around px-2 py-1.5 shadow-[0_-4px_12px_rgba(15,23,42,0.05)]">
         {navItems.map((item) => {
           const Icon = item.icon;
+          const isScan = item.to.includes('scan');
           return (
             <NavLink
               key={item.to}
               to={item.to}
               end={item.to === ROLE_HOME[user?.role]}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center min-w-[60px] min-h-[44px] px-2 py-1 rounded-xl text-[11px] font-medium ${
-                  isActive ? 'text-[#047857] bg-emerald-50/70' : 'text-slate-500'
-                }`
+                isScan
+                  ? 'flex flex-col items-center justify-center -mt-6'
+                  : `flex flex-col items-center justify-center min-w-[56px] min-h-[44px] px-2 py-1 rounded-xl text-[11px] font-medium ${
+                      isActive ? 'text-[#059669] bg-emerald-50/70' : 'text-slate-500'
+                    }`
               }
             >
-              <Icon className="w-5 h-5 mb-0.5" />
-              <span className="truncate max-w-[72px]">{item.label}</span>
+              {isScan ? (
+                <div className="w-13 h-13 rounded-full bg-gradient-to-br from-[#059669] to-[#0D9488] text-white shadow-lg flex items-center justify-center border-4 border-white">
+                  <Icon className="w-6 h-6" />
+                </div>
+              ) : (
+                <Icon className="w-5 h-5 mb-0.5" />
+              )}
+              <span className="truncate max-w-[72px] mt-0.5 text-[11px] font-medium">{item.label}</span>
             </NavLink>
           );
         })}

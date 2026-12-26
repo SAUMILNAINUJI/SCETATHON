@@ -7,6 +7,9 @@
   "nav": {
     "home": "होम",
     "dashboard": "डैशबोर्ड",
+    "scan": "QR स्कैन",
+    "report": "शिकायत",
+    "track": "ट्रैक",
     "tasks": "कार्य",
     "complaints": "शिकायतें",
     "zones": "ज़ोन",
@@ -14,12 +17,14 @@
     "logout": "लॉगआउट",
     "login": "लॉगिन"
   },
-  "roles": {
-    "Admin": "एडमिन",
-    "Supervisor": "सुपरवाइज़र",
-    "Contractor": "कॉन्ट्रैक्टर",
-    "Worker": "सफाई कर्मचारी",
-    "Campus": "छात्र / संकाय / स्टाफ"
+  "campus": {
+    "greeting": "नमस्ते",
+    "scanQr": "QR कोड स्कैन करें",
+    "lastScanned": "अंतिम स्कैन किया गया स्थान",
+    "lastCleaned": "अंतिम सफाई",
+    "rateCleanliness": "स्वच्छता रेटिंग दें",
+    "myComplaints": "मेरी शिकायतें",
+    "chooseLocation": "स्थान चुनें"
   },
   "common": {
     "resetDemo": "डेमो डेटा रीसेट करें",

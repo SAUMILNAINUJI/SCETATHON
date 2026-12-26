@@ -9,3 +9,5 @@ export { Stepper } from './Stepper';
 export { PhotoUpload } from './PhotoUpload';
 export { EmptyState } from './EmptyState';
 export { SkeletonLoader } from './SkeletonLoader';
+export { ErrorState } from './ErrorState';
+export { FilterBar } from './FilterBar';

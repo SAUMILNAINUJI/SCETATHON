@@ -13,10 +13,11 @@ const ICONS = {
 };
 
 const STYLES = {
-  success: 'bg-white border-l-4 border-l-[#16A34A] text-[#0F172A]',
-  warning: 'bg-white border-l-4 border-l-[#D97706] text-[#0F172A]',
-  danger: 'bg-white border-l-4 border-l-[#DC2626] text-[#0F172A]',
-  info: 'bg-white border-l-4 border-l-[#047857] text-[#0F172A]',
+  success: 'bg-emerald-50 border-emerald-200 text-[#064E3B]',
+  warning: 'bg-amber-50 border-amber-200 text-amber-900',
+  danger: 'bg-rose-50 border-rose-200 text-rose-900',
+  error: 'bg-rose-50 border-rose-200 text-rose-900',
+  info: 'bg-sky-50 border-sky-200 text-sky-900',
 };
 
 export function ToastProvider({ children }) {

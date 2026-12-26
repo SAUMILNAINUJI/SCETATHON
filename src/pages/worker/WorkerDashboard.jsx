@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { QrCode, CheckCircle2, AlertTriangle, CheckSquare } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
 import { Card, Button, Badge, Modal, PhotoUpload } from '../../components/ui';
+import { QrScanner } from '../../components/shared/QrScanner';
 import { dataService } from '../../services/dataService';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -14,9 +15,8 @@ export function WorkerDashboard() {
   const [tasks, setTasks] = useState(() => dataService.getTasks());
   const [complaints, setComplaints] = useState(() => dataService.getComplaints());
   const [activeTask, setActiveTask] = useState(null);
-  const [qrInput, setQrInput] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [qrVerified, setQrVerified] = useState(false);
-  const [qrError, setQrError] = useState('');
   const [beforePhoto, setBeforePhoto] = useState('');
   const [afterPhoto, setAfterPhoto] = useState('');
   const [checked, setChecked] = useState([]);
@@ -34,25 +34,21 @@ export function WorkerDashboard() {
 
   const openTaskModal = (task) => {
     setActiveTask(task);
-    setQrInput('');
     setQrVerified(false);
-    setQrError('');
+    setScannerOpen(true);
     setBeforePhoto('');
     setAfterPhoto('');
     setChecked([]);
   };
 
-  const handleVerifyQR = (e) => {
-    e.preventDefault();
+  const validateWorkerQR = (code) => {
+    if (!activeTask) return { ok: false, message: 'QR not recognised' };
     const zone = zones.find((z) => z.id === activeTask.zoneId);
     const expected = zone?.qrCode || activeTask.zoneId;
-    if (qrInput.trim().toUpperCase() === expected.toUpperCase() || qrInput.trim().toUpperCase() === activeTask.zoneId.toUpperCase()) {
-      setQrVerified(true);
-      setQrError('');
-      showToast('QR Verified! You may start cleaning.', 'success');
-    } else {
-      setQrError(`Wrong QR code! Expected ${expected}.`);
+    if (code.trim().toUpperCase() === expected.toUpperCase() || code.trim().toUpperCase() === activeTask.zoneId.toUpperCase()) {
+      return { ok: true, value: code };
     }
+    return { ok: false, message: 'Wrong QR code for this task location' };
   };
 
   const toggleCheck = (item) => {
@@ -132,25 +128,7 @@ export function WorkerDashboard() {
       </div>
 
       {/* Worker Task Execution Modal */}
-      <Modal open={Boolean(activeTask)} onClose={() => setActiveTask(null)} title={activeTask?.title || 'Task'}>
-        {activeTask && !qrVerified && (
-          <form onSubmit={handleVerifyQR} className="space-y-4">
-            <p className="text-sm text-slate-600">
-              Scan or enter the zone QR code to start. (Demo code: <strong>{zones.find((z) => z.id === activeTask.zoneId)?.qrCode || activeTask.zoneId}</strong>)
-            </p>
-            <input
-              type="text"
-              required
-              value={qrInput}
-              onChange={(e) => setQrInput(e.target.value)}
-              placeholder="Enter QR code..."
-              className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-300 text-sm"
-            />
-            {qrError && <p className="text-xs font-medium text-[#DC2626] bg-red-50 p-2.5 rounded-xl">{qrError}</p>}
-            <Button type="submit" size="lg" className="w-full">Verify QR &amp; Start</Button>
-          </form>
-        )}
-
+      <Modal open={Boolean(activeTask) && qrVerified} onClose={() => setActiveTask(null)} title={activeTask?.title || 'Task'}>
         {activeTask && qrVerified && (
           <div className="space-y-4">
             <PhotoUpload value={beforePhoto} onChange={setBeforePhoto} label="1. Before Photo" />
@@ -174,12 +152,31 @@ export function WorkerDashboard() {
 
             <PhotoUpload value={afterPhoto} onChange={setAfterPhoto} label="3. After Photo" />
 
-            <Button size="lg" className="w-full" onClick={handleSubmitTask}>
+            <Button
+              size="lg"
+              className="w-full"
+              disabled={!beforePhoto || !afterPhoto || checked.length < CHECKLIST_ITEMS.length}
+              onClick={handleSubmitTask}
+            >
               Submit Completed Task
             </Button>
           </div>
         )}
       </Modal>
+
+      <QrScanner
+        open={scannerOpen}
+        onClose={() => {
+          setScannerOpen(false);
+          if (!qrVerified) setActiveTask(null);
+        }}
+        validateCode={validateWorkerQR}
+        onScan={() => {
+          setScannerOpen(false);
+          setQrVerified(true);
+          showToast('QR Verified! You may start cleaning.', 'success');
+        }}
+      />
     </AppShell>
   );
 }

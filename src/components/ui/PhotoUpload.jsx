@@ -9,7 +9,27 @@ export function PhotoUpload({ value, onChange, label = 'Upload Photo' }) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      onChange?.(reader.result);
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 1280;
+        let { width, height } = img;
+        if (width > MAX || height > MAX) {
+          if (width > height) {
+            height = Math.round((height * MAX) / width);
+            width = MAX;
+          } else {
+            width = Math.round((width * MAX) / height);
+            height = MAX;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        onChange?.(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };

@@ -7,6 +7,9 @@
   "nav": {
     "home": "Home",
     "dashboard": "Dashboard",
+    "scan": "Scan QR",
+    "report": "Report",
+    "track": "Track",
     "tasks": "Tasks",
     "complaints": "Complaints",
     "zones": "Zones",
@@ -14,12 +17,14 @@
     "logout": "Logout",
     "login": "Login"
   },
-  "roles": {
-    "Admin": "Admin",
-    "Supervisor": "Supervisor",
-    "Contractor": "Contractor",
-    "Worker": "Worker",
-    "Campus": "Student / Faculty / Staff"
+  "campus": {
+    "greeting": "Hello",
+    "scanQr": "Scan QR Code",
+    "lastScanned": "Last scanned place",
+    "lastCleaned": "Last cleaned",
+    "rateCleanliness": "Rate Cleanliness",
+    "myComplaints": "My Complaints",
+    "chooseLocation": "Choose location"
   },
   "common": {
     "resetDemo": "Reset demo data",

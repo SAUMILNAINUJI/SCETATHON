@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Html5Qrcode } from 'html5-qrcode';
-import { Camera, MapPin } from 'lucide-react';
+import { QrCode, MapPin } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
 import { Card, Button } from '../../components/ui';
+import { QrScanner } from '../../components/shared/QrScanner';
 import { dataService } from '../../services/dataService';
 import { useToast } from '../../context/ToastContext';
 
@@ -13,39 +13,21 @@ export function CampusScan() {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const zones = dataService.getZones();
-  const [cameraError, setCameraError] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(true);
   const [selectedZoneId, setSelectedZoneId] = useState(zones[0]?.id || '');
-  const scannerRef = useRef(null);
 
-  useEffect(() => {
-    let mounted = true;
-    const html5Qr = new Html5Qrcode('qr-reader');
-    scannerRef.current = html5Qr;
+  const validateZoneQR = (code) => {
+    const match = zones.find((z) => z.qrCode === code || z.id === code);
+    if (!match) return { ok: false, message: 'QR not recognised' };
+    return { ok: true, value: match };
+  };
 
-    html5Qr
-      .start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        (decodedText) => {
-          if (!mounted) return;
-          const match = zones.find((z) => z.qrCode === decodedText || z.id === decodedText);
-          const targetId = match ? match.id : zones[0]?.id;
-          localStorage.setItem('iswachh_last_zone', targetId);
-          showToast(`Scanned ${match?.name || decodedText}`, 'success');
-          html5Qr.stop().catch(() => {});
-          navigate(`/campus/report?zoneId=${targetId}`);
-        },
-        () => {}
-      )
-      .catch(() => {
-        if (mounted) setCameraError(true);
-      });
-
-    return () => {
-      mounted = false;
-      html5Qr.stop().catch(() => {});
-    };
-  }, []);
+  const handleScanned = (zone) => {
+    setScannerOpen(false);
+    localStorage.setItem('iswachh_last_zone', zone.id);
+    showToast(`Scanned ${zone.name}`, 'success');
+    navigate(`/campus/report?zoneId=${zone.id}`);
+  };
 
   const handleManualSelect = (e) => {
     e.preventDefault();
@@ -58,22 +40,10 @@ export function CampusScan() {
   return (
     <AppShell title={t('nav.scan')}>
       <div className="max-w-xl mx-auto space-y-5">
-        <Card className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Camera className="w-5 h-5 text-[#047857]" />
-            <h2 className="text-base font-semibold">Scan Zone QR Code</h2>
-          </div>
-
-          <div
-            id="qr-reader"
-            className="w-full min-h-[240px] rounded-2xl overflow-hidden bg-slate-900/5 border border-slate-200 flex items-center justify-center"
-          />
-
-          {cameraError && (
-            <p className="text-xs text-[#D97706] bg-amber-50 border border-amber-200 rounded-xl p-3">
-              Camera unavailable or permission denied. Use &ldquo;{t('campus.chooseLocation')}&rdquo; below.
-            </p>
-          )}
+        <Card className="space-y-4 text-center">
+          <Button size="lg" className="w-full" onClick={() => setScannerOpen(true)}>
+            <QrCode className="w-5 h-5" /> Open Camera QR Scanner
+          </Button>
         </Card>
 
         <Card className="space-y-4">
@@ -93,12 +63,19 @@ export function CampusScan() {
                 </option>
               ))}
             </select>
-            <Button type="submit" className="w-full">
+            <Button type="submit" variant="secondary" className="w-full">
               Continue to Report
             </Button>
           </form>
         </Card>
       </div>
+
+      <QrScanner
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        validateCode={validateZoneQR}
+        onScan={handleScanned}
+      />
     </AppShell>
   );
 }

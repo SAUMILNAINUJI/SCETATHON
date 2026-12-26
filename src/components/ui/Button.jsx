@@ -1,11 +1,11 @@
 import React from 'react';
 
 const VARIANTS = {
-  primary: 'bg-[#047857] hover:bg-[#064E3B] text-white shadow-sm',
+  primary: 'bg-[#059669] hover:bg-[#064E3B] text-white shadow-sm',
   secondary: 'bg-white hover:bg-slate-50 text-[#0F172A] border border-slate-200',
-  danger: 'bg-[#DC2626] hover:bg-red-700 text-white shadow-sm',
+  danger: 'bg-[#E11D48] hover:bg-rose-700 text-white shadow-sm',
   ghost: 'bg-transparent hover:bg-slate-100 text-[#0F172A]',
-  outline: 'bg-transparent border border-[#047857] text-[#047857] hover:bg-emerald-50',
+  outline: 'bg-transparent border border-[#059669] text-[#059669] hover:bg-emerald-50',
 };
 
 const SIZES = {

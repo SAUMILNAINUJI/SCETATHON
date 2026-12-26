@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Mic, MicOff, Sparkles, ThumbsUp, AlertTriangle } from 'lucide-react';
+import { Mic, Square, Sparkles, ThumbsUp, AlertTriangle, Check, RotateCcw, Trash2 } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
 import { Card, Button, Badge, PhotoUpload } from '../../components/ui';
 import { dataService } from '../../services/dataService';
@@ -17,6 +17,12 @@ const ISSUE_TYPES = [
   'Unclean Surface',
   'Hazardous',
   'Litter',
+];
+
+const VOICE_LANGS = [
+  { code: 'en-IN', label: 'English' },
+  { code: 'hi-IN', label: 'हिन्दी' },
+  { code: 'gu-IN', label: 'ગુજરાતી' },
 ];
 
 function analyzePhotoDemo(dataUrl, callback) {
@@ -64,10 +70,27 @@ export function CampusReport() {
   const [description, setDescription] = useState('');
   const [photo, setPhoto] = useState('');
   const [aiCheck, setAiCheck] = useState(null);
-  const [listening, setListening] = useState(false);
 
+  // Voice state
+  const [voiceLang, setVoiceLang] = useState('en-IN');
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [liveTranscript, setLiveTranscript] = useState('');
+  const [reviewText, setReviewText] = useState('');
+  const [showReview, setShowReview] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
+
+  const recognitionRef = useRef(null);
+  const timerRef = useRef(null);
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const duplicate = dataService.findOpenDuplicate(zoneId, category);
+
+  useEffect(() => {
+    return () => {
+      clearInterval(timerRef.current);
+      recognitionRef.current?.stop?.();
+    };
+  }, []);
 
   const handlePhotoChange = (dataUrl) => {
     setPhoto(dataUrl);
@@ -78,17 +101,70 @@ export function CampusReport() {
     analyzePhotoDemo(dataUrl, (res) => setAiCheck(res));
   };
 
-  const handleVoice = () => {
-    if (!SpeechRecognition) return;
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'en-IN';
-    recognition.onstart = () => setListening(true);
-    recognition.onend = () => setListening(false);
-    recognition.onresult = (e) => {
-      const transcript = e.results?.[0]?.[0]?.transcript || '';
-      setDescription((prev) => (prev ? `${prev} ${transcript}` : transcript));
+  const startRecording = () => {
+    if (!SpeechRecognition) {
+      setVoiceError('Voice input is not supported in this browser. Please type your description.');
+      return;
+    }
+    setVoiceError('');
+    setLiveTranscript('');
+    setReviewText('');
+    setShowReview(false);
+    setSeconds(0);
+
+    const rec = new SpeechRecognition();
+    rec.lang = voiceLang;
+    rec.continuous = true;
+    rec.interimResults = true;
+
+    let finalAcc = '';
+    rec.onstart = () => {
+      setRecording(true);
+      timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
     };
-    recognition.start();
+
+    rec.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const text = e.results[i][0].transcript;
+        if (e.results[i].isFinal) {
+          finalAcc += `${text} `;
+        } else {
+          interim += text;
+        }
+      }
+      const combined = `${finalAcc}${interim}`.trim();
+      setLiveTranscript(combined);
+      setReviewText(combined);
+    };
+
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed') setVoiceError('Microphone permission denied. Please allow mic access.');
+      else if (e.error === 'no-speech') setVoiceError('No speech detected. Please try again.');
+      else if (e.error === 'network') setVoiceError('No internet connection for voice recognition.');
+      else setVoiceError('Voice recording stopped unexpectedly.');
+      stopRecording();
+    };
+
+    rec.onend = () => {
+      clearInterval(timerRef.current);
+      setRecording(false);
+      if (finalAcc.trim() || liveTranscript.trim()) {
+        setShowReview(true);
+      }
+    };
+
+    recognitionRef.current = rec;
+    rec.start();
+  };
+
+  const stopRecording = () => {
+    clearInterval(timerRef.current);
+    recognitionRef.current?.stop?.();
+    setRecording(false);
+    if (liveTranscript.trim() || reviewText.trim()) {
+      setShowReview(true);
+    }
   };
 
   const handleUpvote = () => {
@@ -110,12 +186,15 @@ export function CampusReport() {
         category,
         description,
         photo,
+        voiceLanguage: voiceLang,
       },
       user
     );
     showToast('Complaint submitted successfully!', 'success');
     navigate('/campus/complaints');
   };
+
+  const formatTimer = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
   return (
     <AppShell title={t('nav.report')}>
@@ -150,7 +229,6 @@ export function CampusReport() {
               </select>
             </div>
 
-            {/* Duplicate Check */}
             {duplicate && (
               <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-2.5">
                 <div className="flex items-start gap-2 text-[#D97706]">
@@ -170,7 +248,6 @@ export function CampusReport() {
 
             <PhotoUpload value={photo} onChange={handlePhotoChange} label="Photo (Optional)" />
 
-            {/* AI Check (Demo) */}
             {aiCheck && (
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -187,22 +264,91 @@ export function CampusReport() {
               </div>
             )}
 
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-sm font-medium">Description</label>
-                {SpeechRecognition && (
-                  <button
-                    type="button"
-                    onClick={handleVoice}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer ${
-                      listening ? 'bg-red-50 text-[#DC2626]' : 'bg-emerald-50 text-[#047857]'
-                    }`}
-                  >
-                    {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                    {listening ? 'Listening...' : 'Voice input'}
-                  </button>
-                )}
+            {/* Voice Input Section */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-600">Voice Input Language</span>
+                <div className="flex gap-1.5">
+                  {VOICE_LANGS.map((l) => (
+                    <button
+                      key={l.code}
+                      type="button"
+                      disabled={recording}
+                      onClick={() => setVoiceLang(l.code)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer ${
+                        voiceLang === l.code ? 'bg-[#047857] text-white' : 'bg-white border border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {!recording ? (
+                <Button type="button" variant="secondary" size="sm" onClick={startRecording} className="w-full">
+                  <Mic className="w-4 h-4 text-[#047857]" /> Start Voice Recording
+                </Button>
+              ) : (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#DC2626]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626] animate-ping" />
+                      Recording ({formatTimer(seconds)})
+                    </span>
+                    <Button type="button" variant="danger" size="sm" onClick={stopRecording}>
+                      <Square className="w-3.5 h-3.5" /> Stop
+                    </Button>
+                  </div>
+                  <p className="text-sm text-slate-800 min-h-[24px]">{liveTranscript || 'Listening...'}</p>
+                </div>
+              )}
+
+              {voiceError && (
+                <p className="text-xs text-[#DC2626] bg-red-50 border border-red-200 rounded-xl p-2">{voiceError}</p>
+              )}
+
+              {showReview && !recording && (
+                <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+                  <p className="text-xs font-semibold text-slate-500">Review Voice Transcript</p>
+                  <textarea
+                    rows={2}
+                    value={reviewText}
+                    onChange={(e) => setReviewText(e.target.value)}
+                    className="w-full p-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        setDescription((prev) => (prev ? `${prev} ${reviewText}` : reviewText));
+                        setShowReview(false);
+                      }}
+                    >
+                      <Check className="w-3.5 h-3.5" /> Use this text
+                    </Button>
+                    <Button type="button" size="sm" variant="secondary" onClick={startRecording}>
+                      <RotateCcw className="w-3.5 h-3.5" /> Record again
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setReviewText('');
+                        setShowReview(false);
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Clear
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-1">Description</label>
               <textarea
                 rows={3}
                 value={description}
