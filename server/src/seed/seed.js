@@ -26,7 +26,7 @@ async function seed() {
 
   const passwordHash = await bcrypt.hash('scet1234', 10);
 
-  await User.insertMany([
+  const users = await User.insertMany([
     { staffId: 'ADM-01', name: 'Dr. Rajesh Patel', email: 'admin@scet.ac.in', passwordHash, role: 'Admin', block: 'All' },
     { staffId: 'SUP-01', name: 'Meera Desai', email: 'supervisor@scet.ac.in', passwordHash, role: 'Supervisor', block: 'Block A & B' },
     { staffId: 'SUP-02', name: 'Karan Mehta', email: 'supervisor2@scet.ac.in', passwordHash, role: 'Supervisor', block: 'Block C' },
@@ -36,6 +36,7 @@ async function seed() {
     { staffId: 'WRK-01', name: 'Ramesh Solanki', email: 'worker@scet.ac.in', passwordHash, role: 'Worker', block: 'Block A' },
     { staffId: 'CMP-01', name: 'Aarav Shah', email: 'student@scet.ac.in', passwordHash, role: 'Campus', block: 'Block A' },
   ]);
+  const studentUser = users.find((u) => u.role === 'Campus');
 
   const resources = await Resource.insertMany([
     { code: 'Z-A-G-T1', block: 'Block A', floor: 'Ground Floor', name: 'Block A Ground Boys Toilet', type: 'Toilet', qrCode: 'ISWACHH-Z-A-G-T1' },
@@ -69,8 +70,8 @@ async function seed() {
   await Task.insertMany(pastTasks);
 
   await Complaint.insertMany([
-    { title: 'Waterlogging at entrance', resourceId: resources[2]._id, block: 'Block C', category: 'Waterlogging', status: 'open', priority: 'high', reportedBy: 'Aarav Shah' },
-    { title: 'Soap dispenser empty', resourceId: resources[1]._id, block: 'Block B', category: 'Supplies', status: 'assigned', priority: 'normal', reportedBy: 'Aarav Shah' },
+    { title: 'Waterlogging at entrance', resourceId: resources[2]._id, block: 'Block C', category: 'Waterlogging', status: 'open', priority: 'high', reportedBy: studentUser.name, reportedById: studentUser._id },
+    { title: 'Soap dispenser empty', resourceId: resources[1]._id, block: 'Block B', category: 'Supplies', status: 'assigned', priority: 'normal', reportedBy: studentUser.name, reportedById: studentUser._id },
   ]);
 
   await Rating.insertMany([

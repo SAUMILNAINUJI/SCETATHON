@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { Task } from '../models/Task.js';
 import { Complaint } from '../models/Complaint.js';
 import { Rating } from '../models/Rating.js';
+import { User } from '../models/User.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
@@ -58,7 +59,18 @@ router.get('/reports', requireAuth, async (req, res, next) => {
       { $sort: { _id: 1 } },
       { $limit: 7 },
     ]);
-    res.json({ blocks, weekly: tasksByDate });
+    const contractors = await User.find({ role: 'Contractor' }).select('_id name block').lean();
+    const contractorScores = await Promise.all(
+      contractors.map(async (c) => {
+        const stats = await computeBlockStats(c.block);
+        const tasks = await Task.find({ block: c.block }).lean();
+        const verified = tasks.filter((t) => t.status === 'verified');
+        const firstTime = verified.length ? Math.round((verified.filter((t) => (t.rejectionCount || 0) === 0).length / verified.length) * 100) : 100;
+        const performance = Math.round(0.5 * stats.onTimePct + 0.3 * firstTime + 0.2 * stats.ratingScore);
+        return { ...c, onTime: stats.onTimePct, firstTimeApproval: firstTime, rating: stats.ratingScore, performance };
+      })
+    );
+    res.json({ blocks, weekly: tasksByDate, contractorScores });
   } catch (err) {
     next(err);
   }

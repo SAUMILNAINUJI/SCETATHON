@@ -1,7 +1,5 @@
-import React, { createContext, useContext, useState } from 'react';
-import { dataService } from '../services/dataService';
-
-const AUTH_KEY = 'iswachh_auth_user';
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { apiClient } from '../services/apiClient';
 
 export const ROLE_HOME = {
   Admin: '/admin',
@@ -14,45 +12,53 @@ export const ROLE_HOME = {
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    apiClient
+      .get('/auth/me')
+      .then((res) => setUser(res.data.user))
+      .catch(() => setUser(null))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const login = async (email, password) => {
     try {
-      const saved = localStorage.getItem(AUTH_KEY);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
+      const res = await apiClient.post('/auth/login', { email, password });
+      setUser(res.data.user);
+      return { ok: true, user: res.data.user };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err?.response?.data?.error || 'Invalid email or password.',
+      };
     }
-  });
-
-  const login = (email, password) => {
-    if (!email || !password || password.length < 4) {
-      return { ok: false, error: 'Please enter a valid email and password (min 4 chars).' };
-    }
-    const users = dataService.getUsers();
-    const found = users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-    if (!found) {
-      return { ok: false, error: 'No account found with that email. Try a Demo login below.' };
-    }
-    localStorage.setItem(AUTH_KEY, JSON.stringify(found));
-    setUser(found);
-    return { ok: true, user: found };
   };
 
-  const loginAsDemo = (role) => {
-    const users = dataService.getUsers();
-    const found = users.find((u) => u.role === role);
-    if (!found) return null;
-    localStorage.setItem(AUTH_KEY, JSON.stringify(found));
-    setUser(found);
-    return found;
+  const loginAsDemo = async (role) => {
+    try {
+      const res = await apiClient.post('/auth/demo', { role });
+      setUser(res.data.user);
+      return { ok: true, user: res.data.user };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err?.response?.data?.error || 'Demo login is disabled.',
+      };
+    }
   };
 
-  const logout = () => {
-    localStorage.removeItem(AUTH_KEY);
-    setUser(null);
+  const logout = async () => {
+    try {
+      await apiClient.post('/auth/logout');
+    } finally {
+      setUser(null);
+    }
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, loginAsDemo, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, loginAsDemo, logout }}>
       {children}
     </AuthContext.Provider>
   );

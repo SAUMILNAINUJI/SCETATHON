@@ -3,14 +3,15 @@ import mongoose from 'mongoose';
 const taskSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true },
-    resourceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Resource', required: true },
-    block: { type: String, required: true },
-    assignedTo: { type: String, default: '' },
-    contractorId: { type: String, default: '' },
+    resourceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Resource', required: true, index: true },
+    block: { type: String, required: true, index: true },
+    assignedTo: { type: String, default: '', index: true },
+    contractorId: { type: String, default: '', index: true },
     status: {
       type: String,
       enum: ['pending', 'in_progress', 'completed', 'verified', 'rejected'],
       default: 'pending',
+      index: true,
     },
     priority: { type: String, enum: ['low', 'normal', 'high'], default: 'normal' },
     dueTime: { type: String, default: '17:00' },

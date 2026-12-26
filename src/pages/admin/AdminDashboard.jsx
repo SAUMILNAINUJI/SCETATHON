@@ -1,26 +1,10 @@
 import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
-import { StatCard, Card, Badge, Table, Modal } from '../../components/ui';
-import { dataService } from '../../services/dataService';
+import { StatCard, Card, Badge, Table, Modal, SkeletonLoader, ErrorState } from '../../components/ui';
+import { apiClient } from '../../services/apiClient';
 import { CheckCircle2, Clock, AlertCircle, Star } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from 'recharts';
-
-const WEEKLY_DATA = [
-  { day: 'Mon', completed: 22, overdue: 2 },
-  { day: 'Tue', completed: 24, overdue: 1 },
-  { day: 'Wed', completed: 19, overdue: 4 },
-  { day: 'Thu', completed: 23, overdue: 2 },
-  { day: 'Fri', completed: 25, overdue: 0 },
-  { day: 'Sat', completed: 18, overdue: 3 },
-];
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 
 const STATUS_COLOR = {
   green: { fill: '#DCFCE7', stroke: '#16A34A', text: '#16A34A', badge: 'success' },
@@ -30,36 +14,44 @@ const STATUS_COLOR = {
 
 export function AdminDashboard() {
   const [selectedBlock, setSelectedBlock] = useState(null);
-  const tasks = dataService.getTasks();
-  const complaints = dataService.getComplaints();
-  const ratings = dataService.getRatings();
-  const contractorScores = dataService.getContractorScores();
 
-  const completedCount = tasks.filter((t) => t.status === 'completed' || t.status === 'verified').length;
-  const overdueCount = tasks.filter((t) => t.status === 'pending' && t.priority === 'high').length;
-  const openComplaints = complaints.filter((c) => c.status === 'open').length;
+  const dashQ = useQuery({ queryKey: ['dashboard'], queryFn: () => apiClient.get('/dashboard').then((r) => r.data), refetchInterval: 10000 });
+  const heatQ = useQuery({ queryKey: ['heatmap'], queryFn: () => apiClient.get('/heatmap').then((r) => r.data.blocks), refetchInterval: 10000 });
+  const repQ = useQuery({ queryKey: ['reports'], queryFn: () => apiClient.get('/reports').then((r) => r.data), refetchInterval: 10000 });
+  const cmpQ = useQuery({ queryKey: ['complaints-recent'], queryFn: () => apiClient.get('/complaints?limit=5').then((r) => r.data.items), refetchInterval: 10000 });
 
-  const avgRating = ratings.length
-    ? (
-        ratings.reduce((sum, r) => sum + (r.rating === 'happy' ? 5 : r.rating === 'neutral' ? 3 : 1), 0) /
-        ratings.length
-      ).toFixed(1)
-    : '4.0';
+  if (dashQ.isLoading || heatQ.isLoading) {
+    return (
+      <AppShell title="Admin Dashboard">
+        <SkeletonLoader rows={5} />
+      </AppShell>
+    );
+  }
 
-  const blockStats = ['Block A', 'Block B', 'Block C'].map((b) => dataService.getBlockStats(b));
+  if (dashQ.isError || heatQ.isError) {
+    return (
+      <AppShell title="Admin Dashboard">
+        <ErrorState onRetry={() => { dashQ.refetch(); heatQ.refetch(); }} />
+      </AppShell>
+    );
+  }
+
+  const dash = dashQ.data || {};
+  const blockStats = heatQ.data || [];
+  const weekly = (repQ.data?.weekly || []).map((w) => ({ day: w._id, completed: w.completed, overdue: Math.max(0, w.total - w.completed) }));
+  const contractorScores = repQ.data?.contractorScores || [];
+  const complaints = cmpQ.data || [];
 
   return (
     <AppShell title="Admin Dashboard">
       <div className="space-y-6">
-        {/* KPI Row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard label="Completed Tasks" value={completedCount} subtext={`of ${tasks.length} total`} icon={CheckCircle2} tone="success" />
-          <StatCard label="Overdue / Urgent" value={overdueCount} subtext="High priority pending" icon={Clock} tone="warning" />
-          <StatCard label="Open Complaints" value={openComplaints} subtext={`${complaints.length} total logged`} icon={AlertCircle} tone="danger" />
-          <StatCard label="Average Rating" value={`${avgRating} / 5`} subtext={`${ratings.length} campus ratings`} icon={Star} tone="emerald" />
+          <StatCard label="Completed Tasks" value={dash.completedTasks ?? 0} icon={CheckCircle2} tone="success" />
+          <StatCard label="Overdue / Urgent" value={dash.overdueTasks ?? 0} subtext="High priority pending" icon={Clock} tone="warning" />
+          <StatCard label="Open Complaints" value={dash.openComplaints ?? 0} icon={AlertCircle} tone="danger" />
+          <StatCard label="Average Rating" value={`${dash.avgRating ?? 0} / 5`} icon={Star} tone="emerald" />
         </div>
 
-        {/* Heatmap + Weekly Chart */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card className="space-y-4">
             <div className="flex items-center justify-between">
@@ -77,32 +69,13 @@ export function AdminDashboard() {
             <svg viewBox="0 0 600 220" className="w-full h-auto rounded-xl bg-slate-50 border border-slate-200 p-2">
               {blockStats.map((b, idx) => {
                 const x = 20 + idx * 190;
-                const c = STATUS_COLOR[b.status];
+                const c = STATUS_COLOR[b.status] || STATUS_COLOR.green;
                 return (
-                  <g
-                    key={b.block}
-                    onClick={() => setSelectedBlock(b)}
-                    className="cursor-pointer transition-opacity hover:opacity-85"
-                  >
-                    <rect
-                      x={x}
-                      y={25}
-                      width={170}
-                      height={170}
-                      rx={16}
-                      fill={c.fill}
-                      stroke={c.stroke}
-                      strokeWidth={2.5}
-                    />
-                    <text x={x + 85} y={75} textAnchor="middle" fill="#0F172A" fontSize="18" fontWeight="700">
-                      {b.block}
-                    </text>
-                    <text x={x + 85} y={115} textAnchor="middle" fill={c.text} fontSize="30" fontWeight="700">
-                      {b.score}%
-                    </text>
-                    <text x={x + 85} y={150} textAnchor="middle" fill="#475569" fontSize="12">
-                      {b.openComplaints} open complaints
-                    </text>
+                  <g key={b.block} onClick={() => setSelectedBlock(b)} className="cursor-pointer transition-opacity hover:opacity-85">
+                    <rect x={x} y={25} width={170} height={170} rx={16} fill={c.fill} stroke={c.stroke} strokeWidth={2.5} />
+                    <text x={x + 85} y={75} textAnchor="middle" fill="#0F172A" fontSize="18" fontWeight="700">{b.block}</text>
+                    <text x={x + 85} y={115} textAnchor="middle" fill={c.text} fontSize="30" fontWeight="700">{b.score}%</text>
+                    <text x={x + 85} y={150} textAnchor="middle" fill="#475569" fontSize="12">{b.openComplaints} open complaints</text>
                   </g>
                 );
               })}
@@ -112,24 +85,23 @@ export function AdminDashboard() {
           <Card className="space-y-4">
             <div>
               <h2 className="text-base font-semibold">Weekly Task Completion</h2>
-              <p className="text-xs text-slate-500">Completed vs Overdue tasks</p>
+              <p className="text-xs text-slate-500">Computed from MongoDB task records</p>
             </div>
             <div className="h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={WEEKLY_DATA}>
+                <BarChart data={weekly}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="day" tick={{ fontSize: 12 }} />
+                  <XAxis dataKey="day" tick={{ fontSize: 11 }} />
                   <YAxis tick={{ fontSize: 12 }} />
                   <Tooltip />
-                  <Bar dataKey="completed" fill="#047857" radius={[6, 6, 0, 0]} name="Completed" />
-                  <Bar dataKey="overdue" fill="#DC2626" radius={[6, 6, 0, 0]} name="Overdue" />
+                  <Bar dataKey="completed" fill="#059669" radius={[6, 6, 0, 0]} name="Completed" />
+                  <Bar dataKey="overdue" fill="#E11D48" radius={[6, 6, 0, 0]} name="Pending/Overdue" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </Card>
         </div>
 
-        {/* Contractor Scores + Recent Complaints */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card className="space-y-4">
             <div>
@@ -138,14 +110,12 @@ export function AdminDashboard() {
             </div>
             <div className="space-y-3">
               {contractorScores.map((c) => (
-                <div key={c.id} className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3">
+                <div key={c._id} className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-[#0F172A]">{c.name}</p>
                     <p className="text-xs text-slate-500">{c.block} • On-time {c.onTime}% • Approval {c.firstTimeApproval}%</p>
                   </div>
-                  <Badge tone={c.performance >= 80 ? 'success' : c.performance >= 50 ? 'warning' : 'danger'}>
-                    {c.performance}%
-                  </Badge>
+                  <Badge tone={c.performance >= 80 ? 'success' : c.performance >= 50 ? 'warning' : 'danger'}>{c.performance}%</Badge>
                 </div>
               ))}
             </div>
@@ -154,7 +124,7 @@ export function AdminDashboard() {
           <Card className="space-y-4">
             <h2 className="text-base font-semibold">Recent Complaints</h2>
             <Table
-              data={complaints.slice(0, 5)}
+              data={complaints}
               columns={[
                 { key: 'title', label: 'Issue' },
                 { key: 'block', label: 'Block' },
@@ -173,17 +143,12 @@ export function AdminDashboard() {
         </div>
       </div>
 
-      {/* Block Detail Modal */}
-      <Modal
-        open={Boolean(selectedBlock)}
-        onClose={() => setSelectedBlock(null)}
-        title={selectedBlock ? `${selectedBlock.block} Score Breakdown` : ''}
-      >
+      <Modal open={Boolean(selectedBlock)} onClose={() => setSelectedBlock(null)} title={selectedBlock ? `${selectedBlock.block} Score Breakdown` : ''}>
         {selectedBlock && (
           <div className="space-y-3 text-sm">
             <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50">
               <span className="font-medium">Overall Block Score</span>
-              <Badge tone={STATUS_COLOR[selectedBlock.status].badge}>{selectedBlock.score}%</Badge>
+              <Badge tone={STATUS_COLOR[selectedBlock.status]?.badge}>{selectedBlock.score}%</Badge>
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200">
               <span>On-time Tasks (40% weight)</span>

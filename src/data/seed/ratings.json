@@ -1,8 +1,0 @@
-[
-  { "id": "RAT-1", "zoneId": "Z-A-G-T1", "block": "Block A", "rating": "happy", "comment": "Very clean and fresh", "createdAt": "2026-12-26T08:30:00Z" },
-  { "id": "RAT-2", "zoneId": "Z-A-1-L1", "block": "Block A", "rating": "happy", "comment": "Spotless lab floor", "createdAt": "2026-12-26T09:15:00Z" },
-  { "id": "RAT-3", "zoneId": "Z-B-G-T1", "block": "Block B", "rating": "neutral", "comment": "Needs soap refill", "createdAt": "2026-12-26T10:00:00Z" },
-  { "id": "RAT-4", "zoneId": "Z-B-1-L1", "block": "Block B", "rating": "neutral", "comment": "Dustbin almost full", "createdAt": "2026-12-26T10:45:00Z" },
-  { "id": "RAT-5", "zoneId": "Z-C-G-T1", "block": "Block C", "rating": "sad", "comment": "Waterlogging near entrance", "createdAt": "2026-12-26T11:20:00Z" },
-  { "id": "RAT-6", "zoneId": "Z-C-2-T2", "block": "Block C", "rating": "sad", "comment": "Strong odor, needs immediate cleaning", "createdAt": "2026-12-26T12:10:00Z" }
-]

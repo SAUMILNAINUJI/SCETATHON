@@ -4,3 +4,15 @@ dist/
 .env.local
 .DS_Store
 *.log
+
+client/node_modules/
+server/node_modules/
+client/build/
+server/dist/
+
+.env
+.env.development.local
+.env.test.local
+.env.production.local
+
+server/.env

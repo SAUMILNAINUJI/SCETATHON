@@ -20,6 +20,11 @@ import systemRoutes from './routes/system.js';
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+if (!process.env.JWT_SECRET) {
+  console.error('FATAL: JWT_SECRET environment variable is required.');
+  process.exit(1);
+}
+
 app.use(helmet());
 app.use(cookieParser());
 app.use(

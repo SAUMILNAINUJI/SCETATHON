@@ -22,6 +22,7 @@ const CampusHome = lazy(() => import('./pages/campus/CampusHome').then((m) => ({
 const CampusScan = lazy(() => import('./pages/campus/CampusScan').then((m) => ({ default: m.CampusScan })));
 const CampusReport = lazy(() => import('./pages/campus/CampusReport').then((m) => ({ default: m.CampusReport })));
 const CampusTrack = lazy(() => import('./pages/campus/CampusTrack').then((m) => ({ default: m.CampusTrack })));
+const LocationDetected = lazy(() => import('./pages/campus/LocationDetected').then((m) => ({ default: m.LocationDetected })));
 
 function ProtectedRoute({ allowedRoles, children }) {
   const { user } = useAuth();
@@ -72,6 +73,7 @@ export default function App() {
                 <Route path="/campus/scan" element={<ProtectedRoute allowedRoles={['Campus']}><CampusScan /></ProtectedRoute>} />
                 <Route path="/campus/report" element={<ProtectedRoute allowedRoles={['Campus']}><CampusReport /></ProtectedRoute>} />
                 <Route path="/campus/complaints" element={<ProtectedRoute allowedRoles={['Campus']}><CampusTrack /></ProtectedRoute>} />
+                <Route path="/s/:qrCode" element={<LocationDetected />} />
 
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>

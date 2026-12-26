@@ -1,23 +1,18 @@
 import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
-import { Badge, Table } from '../../components/ui';
-import { dataService } from '../../services/dataService';
+import { Badge, Table, ErrorState } from '../../components/ui';
+import { apiClient } from '../../services/apiClient';
 
 export function AdminAuditTrail() {
   const [query, setQuery] = useState('');
-  const logs = dataService.getAuditLog();
-
-  const filtered = logs.filter((l) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      l.actor.toLowerCase().includes(q) ||
-      l.role.toLowerCase().includes(q) ||
-      l.action.toLowerCase().includes(q) ||
-      l.target.toLowerCase().includes(q)
-    );
+  const auditQ = useQuery({
+    queryKey: ['audit', query],
+    queryFn: () => apiClient.get(`/audit?limit=100&search=${encodeURIComponent(query)}`).then((r) => r.data.items),
   });
+
+  if (auditQ.isError) return <AppShell title="Audit Trail"><ErrorState onRetry={auditQ.refetch} /></AppShell>;
 
   return (
     <AppShell title="Audit Trail">
@@ -34,17 +29,14 @@ export function AdminAuditTrail() {
         </div>
 
         <Table
-          data={filtered}
+          loading={auditQ.isLoading}
+          data={auditQ.data || []}
           columns={[
             { key: 'actor', label: 'Actor' },
             { key: 'role', label: 'Role', render: (r) => <Badge tone="emerald">{r.role}</Badge> },
             { key: 'action', label: 'Action' },
             { key: 'target', label: 'Target' },
-            {
-              key: 'timestamp',
-              label: 'Time',
-              render: (r) => new Date(r.timestamp).toLocaleString(),
-            },
+            { key: 'createdAt', label: 'Time', render: (r) => new Date(r.createdAt).toLocaleString() },
           ]}
         />
       </div>

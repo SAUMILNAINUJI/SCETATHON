@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Upload, Plus, Trash2, Download } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
-import { Button, Badge, Table, Modal, Card } from '../../components/ui';
-import { dataService } from '../../services/dataService';
-import { useAuth } from '../../context/AuthContext';
+import { Button, Badge, Table, Modal, Card, ErrorState } from '../../components/ui';
+import { apiClient } from '../../services/apiClient';
 import { useToast } from '../../context/ToastContext';
 
 export function AdminUsers() {
-  const { user } = useAuth();
   const { showToast, confirm } = useToast();
-  const [users, setUsers] = useState(() => dataService.getUsers());
+  const qc = useQueryClient();
   const [roleFilter, setRoleFilter] = useState('All');
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -17,25 +16,25 @@ export function AdminUsers() {
   const [importResult, setImportResult] = useState(null);
   const [newUser, setNewUser] = useState({ name: '', email: '', role: 'Worker', block: 'Block A' });
 
-  const filtered = users.filter((u) => (roleFilter === 'All' ? true : u.role === roleFilter));
+  const usersQ = useQuery({
+    queryKey: ['users', roleFilter],
+    queryFn: () => apiClient.get(`/users?limit=100&role=${roleFilter}`).then((r) => r.data.items),
+  });
 
-  const handleAddUser = (e) => {
+  const handleAddUser = async (e) => {
     e.preventDefault();
-    setUsers([...dataService.saveUser(newUser, user)]);
+    const res = await apiClient.post('/users', newUser);
     setAddOpen(false);
     setNewUser({ name: '', email: '', role: 'Worker', block: 'Block A' });
-    showToast('User added', 'success');
+    qc.invalidateQueries({ queryKey: ['users'] });
+    showToast(`User added. Temp password: ${res.data.tempPassword}`, 'success');
   };
 
   const handleDelete = async (u) => {
-    const ok = await confirm({
-      title: 'Remove User',
-      message: `Remove ${u.name} (${u.role})?`,
-      confirmText: 'Remove',
-      tone: 'danger',
-    });
+    const ok = await confirm({ title: 'Remove User', message: `Remove ${u.name} (${u.role})?`, confirmText: 'Remove', tone: 'danger' });
     if (!ok) return;
-    setUsers([...dataService.deleteUser(u.id, user)]);
+    await apiClient.delete(`/users/${u._id}`);
+    qc.invalidateQueries({ queryKey: ['users'] });
     showToast('User removed', 'success');
   };
 
@@ -56,12 +55,14 @@ export function AdminUsers() {
     reader.readAsText(file);
   };
 
-  const handleConfirmImport = () => {
-    const res = dataService.importUsers(previewRows, user);
-    setImportResult(res);
-    setUsers([...dataService.getUsers()]);
-    showToast(`Imported: ${res.added} added, ${res.updated} updated, ${res.failed.length} failed`, 'success');
+  const handleConfirmImport = async () => {
+    const res = await apiClient.post('/users/import', previewRows);
+    setImportResult(res.data);
+    qc.invalidateQueries({ queryKey: ['users'] });
+    showToast(`Imported: ${res.data.added} added, ${res.data.updated} updated, ${res.data.failed.length} failed`, 'success');
   };
+
+  if (usersQ.isError) return <AppShell title="Users & Staff Import"><ErrorState onRetry={usersQ.refetch} /></AppShell>;
 
   return (
     <AppShell title="Users & Staff Import">
@@ -69,14 +70,7 @@ export function AdminUsers() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
             {['All', 'Supervisor', 'Contractor', 'Worker'].map((r) => (
-              <Button
-                key={r}
-                size="sm"
-                variant={roleFilter === r ? 'primary' : 'secondary'}
-                onClick={() => setRoleFilter(r)}
-              >
-                {r}
-              </Button>
+              <Button key={r} size="sm" variant={roleFilter === r ? 'primary' : 'secondary'} onClick={() => setRoleFilter(r)}>{r}</Button>
             ))}
           </div>
 
@@ -84,14 +78,13 @@ export function AdminUsers() {
             <Button variant="secondary" onClick={() => { setImportOpen(true); setPreviewRows([]); setImportResult(null); }}>
               <Upload className="w-4 h-4" /> Import JSON
             </Button>
-            <Button onClick={() => setAddOpen(true)}>
-              <Plus className="w-4 h-4" /> Add User
-            </Button>
+            <Button onClick={() => setAddOpen(true)}><Plus className="w-4 h-4" /> Add User</Button>
           </div>
         </div>
 
         <Table
-          data={filtered}
+          loading={usersQ.isLoading}
+          data={usersQ.data || []}
           columns={[
             { key: 'name', label: 'Name' },
             { key: 'email', label: 'Email' },
@@ -100,62 +93,33 @@ export function AdminUsers() {
             {
               key: 'actions',
               label: 'Actions',
-              render: (r) => (
-                <Button size="sm" variant="ghost" onClick={() => handleDelete(r)}>
-                  <Trash2 className="w-4 h-4 text-[#DC2626]" />
-                </Button>
-              ),
+              render: (r) => <Button size="sm" variant="ghost" onClick={() => handleDelete(r)}><Trash2 className="w-4 h-4 text-[#E11D48]" /></Button>,
             },
           ]}
         />
       </div>
 
-      {/* Add User Modal */}
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Staff / User">
         <form onSubmit={handleAddUser} className="space-y-4">
           <div>
             <label className="block text-sm font-medium mb-1">Full Name</label>
-            <input
-              type="text"
-              required
-              value={newUser.name}
-              onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 text-sm"
-            />
+            <input type="text" required value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Email</label>
-            <input
-              type="email"
-              required
-              value={newUser.email}
-              onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 text-sm"
-            />
+            <input type="email" required value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-sm font-medium mb-1">Role</label>
-              <select
-                value={newUser.role}
-                onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-sm bg-white"
-              >
-                <option>Supervisor</option>
-                <option>Contractor</option>
-                <option>Worker</option>
+              <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-sm bg-white">
+                <option>Supervisor</option><option>Contractor</option><option>Worker</option>
               </select>
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">Block</label>
-              <select
-                value={newUser.block}
-                onChange={(e) => setNewUser({ ...newUser, block: e.target.value })}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-sm bg-white"
-              >
-                <option>Block A</option>
-                <option>Block B</option>
-                <option>Block C</option>
+              <select value={newUser.block} onChange={(e) => setNewUser({ ...newUser, block: e.target.value })} className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-sm bg-white">
+                <option>Block A</option><option>Block B</option><option>Block C</option>
               </select>
             </div>
           </div>
@@ -166,41 +130,21 @@ export function AdminUsers() {
         </form>
       </Modal>
 
-      {/* Import Users Modal */}
       <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Import Users from JSON" maxWidth="max-w-2xl">
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <span className="text-xs text-slate-600">Need a test file? Download our 50-record sample (includes 1 invalid row).</span>
+            <span className="text-xs text-slate-600">Download 50-record sample (includes 1 invalid row).</span>
             <a href="/sample-staff.json" download="sample-staff.json">
-              <Button size="sm" variant="secondary">
-                <Download className="w-4 h-4" /> sample-staff.json
-              </Button>
+              <Button size="sm" variant="secondary"><Download className="w-4 h-4" /> sample-staff.json</Button>
             </a>
           </div>
-
-          <input
-            type="file"
-            accept=".json,application/json"
-            onChange={handleFileUpload}
-            className="block w-full text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-[#047857] hover:file:bg-emerald-100"
-          />
-
+          <input type="file" accept=".json,application/json" onChange={handleFileUpload} className="block w-full text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-[#059669]" />
           {previewRows.length > 0 && !importResult && (
             <div className="space-y-3">
-              <p className="text-sm font-medium">Preview: {previewRows.length} records ready to validate &amp; import</p>
-              <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl p-2 text-xs space-y-1">
-                {previewRows.slice(0, 8).map((r, i) => (
-                  <div key={i} className="flex justify-between py-1 border-b border-slate-100 last:border-0">
-                    <span>{r.staffId || '—'} • {r.name}</span>
-                    <span className="text-slate-500">{r.role}</span>
-                  </div>
-                ))}
-                {previewRows.length > 8 && <p className="text-slate-400 pt-1">...and {previewRows.length - 8} more</p>}
-              </div>
+              <p className="text-sm font-medium">Preview: {previewRows.length} records</p>
               <Button onClick={handleConfirmImport} className="w-full">Validate &amp; Import Now</Button>
             </div>
           )}
-
           {importResult && (
             <Card className="space-y-3 bg-slate-50">
               <div className="flex flex-wrap gap-2">
@@ -208,16 +152,9 @@ export function AdminUsers() {
                 <Badge tone="emerald">Updated: {importResult.updated}</Badge>
                 <Badge tone="danger">Failed: {importResult.failed.length}</Badge>
               </div>
-              {importResult.failed.length > 0 && (
-                <div className="text-xs space-y-1">
-                  <p className="font-semibold text-[#DC2626]">Failed Rows:</p>
-                  {importResult.failed.map((f, idx) => (
-                    <p key={idx} className="text-slate-700">
-                      Row {f.row} ({f.staffId} / {f.name}): {f.reasons}
-                    </p>
-                  ))}
-                </div>
-              )}
+              {importResult.failed.map((f, idx) => (
+                <p key={idx} className="text-xs text-slate-700">Row {f.row} ({f.staffId} / {f.name}): {f.reasons}</p>
+              ))}
             </Card>
           )}
         </div>

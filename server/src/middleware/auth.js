@@ -9,7 +9,7 @@ export function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Unauthorized: missing token' });
   }
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET || 'dev_secret');
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
     next();
   } catch {
     return res.status(401).json({ error: 'Unauthorized: invalid token' });

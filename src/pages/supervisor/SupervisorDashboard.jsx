@@ -1,53 +1,56 @@
 import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, AlertCircle, ClipboardList, XCircle } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
-import { StatCard, Card, Badge, Button, Table, Modal } from '../../components/ui';
-import { dataService } from '../../services/dataService';
-import { useAuth } from '../../context/AuthContext';
+import { StatCard, Card, Badge, Button, Table, Modal, ErrorState } from '../../components/ui';
+import { apiClient } from '../../services/apiClient';
 import { useToast } from '../../context/ToastContext';
 
 export function SupervisorDashboard() {
-  const { user } = useAuth();
   const { showToast } = useToast();
-  const [tasks, setTasks] = useState(() => dataService.getTasks());
-  const [complaints, setComplaints] = useState(() => dataService.getComplaints());
+  const qc = useQueryClient();
   const [reviewTask, setReviewTask] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
 
-  const contractors = dataService.getUsers().filter((u) => u.role === 'Contractor');
+  const tasksQ = useQuery({ queryKey: ['sup-tasks'], queryFn: () => apiClient.get('/tasks?limit=100').then((r) => r.data.items), refetchInterval: 10000 });
+  const cmpQ = useQuery({ queryKey: ['sup-complaints'], queryFn: () => apiClient.get('/complaints?limit=100').then((r) => r.data.items), refetchInterval: 10000 });
+  const conQ = useQuery({ queryKey: ['sup-contractors'], queryFn: () => apiClient.get('/users').then((r) => r.data.items.filter((u) => u.role === 'Contractor')) });
+
+  if (tasksQ.isError || cmpQ.isError) return <AppShell title="Supervisor Operations"><ErrorState onRetry={() => { tasksQ.refetch(); cmpQ.refetch(); }} /></AppShell>;
+
+  const tasks = tasksQ.data || [];
+  const complaints = cmpQ.data || [];
+  const contractors = conQ.data || [];
   const overdueTasks = tasks.filter((t) => t.status === 'pending' && t.priority === 'high');
   const completedForReview = tasks.filter((t) => t.status === 'completed');
 
-  const handleAllocate = (taskId, contractorId) => {
-    setTasks([...dataService.allocateTaskToContractor(taskId, contractorId, user)]);
+  const handleAllocate = async (taskId, contractorId) => {
+    await apiClient.patch(`/tasks/${taskId}/allocate`, { contractorId });
+    qc.invalidateQueries({ queryKey: ['sup-tasks'] });
     showToast('Task allocated to contractor', 'success');
   };
 
-  const handleApprove = (task) => {
-    setTasks([...dataService.reviewTask(task.id, true, '', user)]);
+  const handleApprove = async (task) => {
+    await apiClient.patch(`/tasks/${task._id}/review`, { approved: true });
     setReviewTask(null);
+    qc.invalidateQueries({ queryKey: ['sup-tasks'] });
     showToast('Task approved & verified', 'success');
   };
 
-  const handleReject = (e) => {
+  const handleReject = async (e) => {
     e.preventDefault();
     if (!reviewTask || !rejectReason.trim()) return;
-    const updated = dataService.reviewTask(reviewTask.id, false, rejectReason, user);
-    setTasks([...updated]);
-    const target = updated.find((t) => t.id === reviewTask.id);
+    const res = await apiClient.patch(`/tasks/${reviewTask._id}/review`, { approved: false, reason: rejectReason });
     setReviewTask(null);
     setRejectReason('');
-    showToast(
-      target?.escalatedToAdmin
-        ? 'Task rejected twice — ESCALATED TO ADMIN!'
-        : 'Task rejected & returned for re-cleaning',
-      target?.escalatedToAdmin ? 'danger' : 'warning'
-    );
+    qc.invalidateQueries({ queryKey: ['sup-tasks'] });
+    showToast(res.data.escalatedToAdmin ? 'Task rejected twice — ESCALATED TO ADMIN!' : 'Task rejected & returned', res.data.escalatedToAdmin ? 'danger' : 'warning');
   };
 
-  const handleResolveComplaint = (id) => {
-    setComplaints([...dataService.updateComplaintStatus(id, 'resolved', user)]);
-    showToast('Complaint marked resolved', 'success');
+  const handleResolveComplaint = async (id) => {
+    await apiClient.patch(`/complaints/${id}/status`, { status: 'verified' });
+    qc.invalidateQueries({ queryKey: ['sup-complaints'] });
+    showToast('Complaint verified', 'success');
   };
 
   return (
@@ -59,55 +62,37 @@ export function SupervisorDashboard() {
           <StatCard label="Open Complaints" value={complaints.filter((c) => c.status === 'open').length} icon={AlertCircle} tone="danger" />
         </div>
 
-        {/* Verify Before/After Photos */}
         <Card className="space-y-4">
           <h2 className="text-base font-semibold">Tasks Ready for Photo Verification</h2>
           <Table
+            loading={tasksQ.isLoading}
             data={completedForReview}
             emptyTitle="No tasks awaiting verification"
             columns={[
               { key: 'title', label: 'Task' },
               { key: 'block', label: 'Block' },
               { key: 'status', label: 'Status', render: (r) => <Badge tone="emerald">{r.status}</Badge> },
-              {
-                key: 'actions',
-                label: 'Verify',
-                render: (r) => (
-                  <Button size="sm" onClick={() => setReviewTask(r)}>
-                    Review Photos
-                  </Button>
-                ),
-              },
+              { key: 'actions', label: 'Verify', render: (r) => <Button size="sm" onClick={() => setReviewTask(r)}>Review Photos</Button> },
             ]}
           />
         </Card>
 
-        {/* Allocate Tasks to Contractors */}
         <Card className="space-y-4">
           <h2 className="text-base font-semibold">Allocate Tasks &amp; Overdue Queue</h2>
           <Table
+            loading={tasksQ.isLoading}
             data={tasks.slice(0, 10)}
             columns={[
               { key: 'title', label: 'Task' },
               { key: 'block', label: 'Block' },
-              {
-                key: 'priority',
-                label: 'Priority',
-                render: (r) => <Badge tone={r.priority === 'high' ? 'danger' : 'neutral'}>{r.priority}</Badge>,
-              },
+              { key: 'priority', label: 'Priority', render: (r) => <Badge tone={r.priority === 'high' ? 'danger' : 'neutral'}>{r.priority}</Badge> },
               {
                 key: 'contractor',
                 label: 'Allocate Contractor',
                 render: (r) => (
-                  <select
-                    value={r.contractorId || ''}
-                    onChange={(e) => handleAllocate(r.id, e.target.value)}
-                    className="min-h-[38px] px-2.5 rounded-xl border border-slate-300 text-xs bg-white"
-                  >
+                  <select value={r.contractorId || ''} onChange={(e) => handleAllocate(r._id, e.target.value)} className="min-h-[38px] px-2.5 rounded-xl border border-slate-300 text-xs bg-white">
                     <option value="">Select contractor</option>
-                    {contractors.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
+                    {contractors.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
                   </select>
                 ),
               },
@@ -115,71 +100,39 @@ export function SupervisorDashboard() {
           />
         </Card>
 
-        {/* Handle Complaints */}
         <Card className="space-y-4">
-          <h2 className="text-base font-semibold">Open Complaints</h2>
+          <h2 className="text-base font-semibold">Complaints in Your Block</h2>
           <Table
-            data={complaints.filter((c) => c.status === 'open').slice(0, 6)}
+            loading={cmpQ.isLoading}
+            data={complaints.filter((c) => c.status === 'open' || c.status === 'resolved').slice(0, 6)}
             emptyTitle="No open complaints"
             columns={[
               { key: 'title', label: 'Issue' },
               { key: 'block', label: 'Block' },
-              {
-                key: 'actions',
-                label: 'Action',
-                render: (r) => (
-                  <Button size="sm" variant="secondary" onClick={() => handleResolveComplaint(r.id)}>
-                    Mark Resolved
-                  </Button>
-                ),
-              },
+              { key: 'actions', label: 'Action', render: (r) => <Button size="sm" variant="secondary" onClick={() => handleResolveComplaint(r._id)}>Verify</Button> },
             ]}
           />
         </Card>
       </div>
 
-      {/* Photo Verification Modal */}
       <Modal open={Boolean(reviewTask)} onClose={() => setReviewTask(null)} title={reviewTask ? `Verify: ${reviewTask.title}` : ''}>
         {reviewTask && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div className="p-2 rounded-xl border border-slate-200 text-center">
                 <p className="text-xs font-medium text-slate-500 mb-1">Before Photo</p>
-                {reviewTask.beforePhoto ? (
-                  <img src={reviewTask.beforePhoto} alt="Before" className="w-full h-32 object-cover rounded-lg" />
-                ) : (
-                  <div className="h-32 bg-slate-100 rounded-lg flex items-center justify-center text-xs text-slate-400">No photo</div>
-                )}
+                {reviewTask.beforePhotoUrl ? <img src={reviewTask.beforePhotoUrl} alt="Before" className="w-full h-32 object-cover rounded-lg" /> : <div className="h-32 bg-slate-100 rounded-lg flex items-center justify-center text-xs text-slate-400">No photo</div>}
               </div>
               <div className="p-2 rounded-xl border border-slate-200 text-center">
                 <p className="text-xs font-medium text-slate-500 mb-1">After Photo</p>
-                {reviewTask.afterPhoto ? (
-                  <img src={reviewTask.afterPhoto} alt="After" className="w-full h-32 object-cover rounded-lg" />
-                ) : (
-                  <div className="h-32 bg-slate-100 rounded-lg flex items-center justify-center text-xs text-slate-400">No photo</div>
-                )}
+                {reviewTask.afterPhotoUrl ? <img src={reviewTask.afterPhotoUrl} alt="After" className="w-full h-32 object-cover rounded-lg" /> : <div className="h-32 bg-slate-100 rounded-lg flex items-center justify-center text-xs text-slate-400">No photo</div>}
               </div>
             </div>
-
-            <div className="flex gap-2">
-              <Button className="flex-1" onClick={() => handleApprove(reviewTask)}>
-                <CheckCircle2 className="w-4 h-4" /> Approve
-              </Button>
-            </div>
-
+            <Button className="w-full" onClick={() => handleApprove(reviewTask)}><CheckCircle2 className="w-4 h-4" /> Approve</Button>
             <form onSubmit={handleReject} className="pt-3 border-t border-slate-100 space-y-2">
               <label className="block text-xs font-semibold text-slate-600">Or Reject with Reason</label>
-              <input
-                type="text"
-                required
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="e.g. Basin still has stains"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-sm"
-              />
-              <Button type="submit" variant="danger" className="w-full">
-                <XCircle className="w-4 h-4" /> Reject &amp; Return
-              </Button>
+              <input type="text" required value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="e.g. Basin still has stains" className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-sm" />
+              <Button type="submit" variant="danger" className="w-full"><XCircle className="w-4 h-4" /> Reject &amp; Return</Button>
             </form>
           </div>
         )}

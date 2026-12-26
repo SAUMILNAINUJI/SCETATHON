@@ -71,16 +71,16 @@ export const offlineQueue = {
     });
   },
 
-  async syncAll(dataService) {
+  async syncAll(apiClient) {
     const items = await this.getAll();
     let synced = 0;
     let failed = 0;
     for (const item of items) {
       try {
         if (item.type === 'CREATE_COMPLAINT') {
-          await Promise.resolve(dataService.createComplaint({ ...item.payload, clientId: item.clientId }, item.actor));
+          await apiClient.post('/complaints', { ...item.payload, clientId: item.clientId });
         } else if (item.type === 'SUBMIT_TASK') {
-          await Promise.resolve(dataService.submitWorkerTask(item.payload.taskId, { ...item.payload.data, clientId: item.clientId }, item.actor));
+          await apiClient.post(`/tasks/${item.payload.taskId}/submit`, { ...item.payload.data, clientId: item.clientId });
         }
         await this.clear(item.clientId);
         synced += 1;

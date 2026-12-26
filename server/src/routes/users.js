@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { User } from '../models/User.js';
@@ -18,10 +19,19 @@ const userSchema = z.object({
   phone: z.string().optional(),
 });
 
-router.get('/', requireAuth, async (req, res, next) => {
+router.get('/', requireAuth, requireRole('Admin', 'Supervisor', 'Contractor'), async (req, res, next) => {
   try {
-    const result = await paginateQuery(User, req, ['name', 'email', 'staffId'], ['role', 'block']);
-    res.json(result);
+    if (req.user.role === 'Admin') {
+      const result = await paginateQuery(User, req, ['name', 'email', 'staffId'], ['role', 'block'], ['name', '-name', 'createdAt', '-createdAt']);
+      return res.json(result);
+    }
+    // Supervisor / Contractor get limited fields only for assignment
+    const filter = { role: req.user.role === 'Supervisor' ? { $in: ['Contractor', 'Worker'] } : 'Worker' };
+    if (req.user.block && req.user.block !== 'All') {
+      filter.block = req.user.block;
+    }
+    const items = await User.find(filter).select('_id name role block').sort('name').lean();
+    res.json({ items, pagination: { page: 1, limit: items.length, total: items.length, pages: 1 } });
   } catch (err) {
     next(err);
   }
@@ -29,10 +39,12 @@ router.get('/', requireAuth, async (req, res, next) => {
 
 router.post('/', requireAuth, requireRole('Admin'), validateBody(userSchema), async (req, res, next) => {
   try {
-    const passwordHash = await bcrypt.hash('scet1234', 10);
-    const created = await User.create({ ...req.body, passwordHash });
+    const tempPassword = crypto.randomBytes(6).toString('hex');
+    const passwordHash = await bcrypt.hash(tempPassword, 10);
+    const created = await User.create({ ...req.body, passwordHash, mustChangePassword: true });
     await AuditLog.create({ actor: req.user.name, role: req.user.role, action: 'Created user', target: created.email });
-    res.status(201).json(created);
+    const safeUser = await User.findById(created._id).lean();
+    res.status(201).json({ user: safeUser, tempPassword });
   } catch (err) {
     next(err);
   }
@@ -45,7 +57,6 @@ router.post('/import', requireAuth, requireRole('Admin'), async (req, res, next)
       return res.status(400).json({ error: 'Body must be a JSON array of staff records' });
     }
     const validRoles = ['Admin', 'Supervisor', 'Contractor', 'Worker', 'Campus'];
-    const defaultHash = await bcrypt.hash('scet1234', 10);
     let added = 0;
     let updated = 0;
     const failed = [];
@@ -72,13 +83,16 @@ router.post('/import', requireAuth, requireRole('Admin'), async (req, res, next)
         await existing.save();
         updated += 1;
       } else {
+        const tempPassword = crypto.randomBytes(6).toString('hex');
+        const passwordHash = await bcrypt.hash(tempPassword, 10);
         await User.create({
           staffId: r.staffId,
           name: r.name,
           email: r.email.toLowerCase(),
           role: r.role,
           block: r.block || 'Block A',
-          passwordHash: defaultHash,
+          passwordHash,
+          mustChangePassword: true,
         });
         added += 1;
       }

@@ -47,8 +47,8 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={{ showToast, confirm }}>
       {children}
 
-      {/* Toast Stack */}
-      <div className="fixed bottom-20 md:bottom-6 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+      {/* Toast Stack (Top) */}
+      <div className="fixed top-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
         {toasts.map((t) => {
           const Icon = ICONS[t.type] || Info;
           return (

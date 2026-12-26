@@ -4,11 +4,10 @@
   --color-primary: #059669;
   --color-primary-dark: #064E3B;
   --color-teal: #0D9488;
-  --color-indigo: #4F46E5;
+  --color-success: #059669;
   --color-amber: #F59E0B;
   --color-rose: #E11D48;
-  --color-sky: #0284C7;
-  --color-bg: #F6F8FB;
+  --color-bg: #F4F6FB;
   --color-text: #0F172A;
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-heading: 'Poppins', system-ui, -apple-system, sans-serif;
@@ -18,7 +17,7 @@
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #F6F8FB;
+    background-color: #F4F6FB;
     color: #0F172A;
     overflow-x: hidden;
   }
