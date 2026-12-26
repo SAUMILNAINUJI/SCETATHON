@@ -1,0 +1,5 @@
+[
+  { "id": "AUD-1", "actor": "Dr. Rajesh Patel", "role": "Admin", "action": "Initialized campus sanitation cycle", "target": "All Blocks", "timestamp": "2026-12-26T07:00:00Z" },
+  { "id": "AUD-2", "actor": "Meera Desai", "role": "Supervisor", "action": "Verified Block A morning inspection", "target": "Z-A-G-T1", "timestamp": "2026-12-26T08:45:00Z" },
+  { "id": "AUD-3", "actor": "Karan Mehta", "role": "Supervisor", "action": "Flagged Block C washroom urgency", "target": "Z-C-G-T1", "timestamp": "2026-12-26T11:30:00Z" }
+]

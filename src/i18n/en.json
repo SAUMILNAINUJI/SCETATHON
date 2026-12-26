@@ -1,0 +1,32 @@
+{
+  "app": {
+    "name": "i-Swachh SCET",
+    "tagline": "Smart Campus Sanitation Management",
+    "campus": "SCET Campus • 40,000+ sq. m • 3,000+ Students & Staff"
+  },
+  "nav": {
+    "home": "Home",
+    "dashboard": "Dashboard",
+    "tasks": "Tasks",
+    "complaints": "Complaints",
+    "zones": "Zones",
+    "settings": "Settings",
+    "logout": "Logout",
+    "login": "Login"
+  },
+  "roles": {
+    "Admin": "Admin",
+    "Supervisor": "Supervisor",
+    "Contractor": "Contractor",
+    "Worker": "Worker",
+    "Campus": "Student / Faculty / Staff"
+  },
+  "common": {
+    "resetDemo": "Reset demo data",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "save": "Save",
+    "loading": "Loading...",
+    "noData": "No records found"
+  }
+}

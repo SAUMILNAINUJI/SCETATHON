@@ -1,0 +1,21 @@
+[
+  { "id": "U-ADM-1", "name": "Dr. Rajesh Patel", "email": "admin@scet.ac.in", "role": "Admin", "block": "All", "phone": "9825011001" },
+  { "id": "U-SUP-1", "name": "Meera Desai", "email": "supervisor@scet.ac.in", "role": "Supervisor", "block": "Block A & B", "phone": "9825011002" },
+  { "id": "U-SUP-2", "name": "Karan Mehta", "email": "supervisor2@scet.ac.in", "role": "Supervisor", "block": "Block C", "phone": "9825011003" },
+  { "id": "U-CON-1", "name": "SwachhCare Services", "email": "contractor@scet.ac.in", "role": "Contractor", "block": "Block A", "phone": "9825011004" },
+  { "id": "U-CON-2", "name": "GreenCampus Facility", "email": "contractor2@scet.ac.in", "role": "Contractor", "block": "Block B", "phone": "9825011005" },
+  { "id": "U-CON-3", "name": "Surat CleanTech", "email": "contractor3@scet.ac.in", "role": "Contractor", "block": "Block C", "phone": "9825011006" },
+  { "id": "U-WRK-1", "name": "Ramesh Solanki", "email": "worker@scet.ac.in", "role": "Worker", "block": "Block A", "contractorId": "U-CON-1" },
+  { "id": "U-WRK-2", "name": "Sita Parmar", "email": "worker2@scet.ac.in", "role": "Worker", "block": "Block A", "contractorId": "U-CON-1" },
+  { "id": "U-WRK-3", "name": "Mahesh Gohil", "email": "worker3@scet.ac.in", "role": "Worker", "block": "Block A", "contractorId": "U-CON-1" },
+  { "id": "U-WRK-4", "name": "Geeta Rathod", "email": "worker4@scet.ac.in", "role": "Worker", "block": "Block A", "contractorId": "U-CON-1" },
+  { "id": "U-WRK-5", "name": "Vijay Chauhan", "email": "worker5@scet.ac.in", "role": "Worker", "block": "Block B", "contractorId": "U-CON-2" },
+  { "id": "U-WRK-6", "name": "Kiran Vasava", "email": "worker6@scet.ac.in", "role": "Worker", "block": "Block B", "contractorId": "U-CON-2" },
+  { "id": "U-WRK-7", "name": "Nitin Gamit", "email": "worker7@scet.ac.in", "role": "Worker", "block": "Block B", "contractorId": "U-CON-2" },
+  { "id": "U-WRK-8", "name": "Rekha Patel", "email": "worker8@scet.ac.in", "role": "Worker", "block": "Block B", "contractorId": "U-CON-2" },
+  { "id": "U-WRK-9", "name": "Suresh Tadvi", "email": "worker9@scet.ac.in", "role": "Worker", "block": "Block C", "contractorId": "U-CON-3" },
+  { "id": "U-WRK-10", "name": "Anita Bhil", "email": "worker10@scet.ac.in", "role": "Worker", "block": "Block C", "contractorId": "U-CON-3" },
+  { "id": "U-WRK-11", "name": "Dinesh Nayak", "email": "worker11@scet.ac.in", "role": "Worker", "block": "Block C", "contractorId": "U-CON-3" },
+  { "id": "U-WRK-12", "name": "Pooja Halpati", "email": "worker12@scet.ac.in", "role": "Worker", "block": "Block C", "contractorId": "U-CON-3" },
+  { "id": "U-CMP-1", "name": "Aarav Shah (Student)", "email": "student@scet.ac.in", "role": "Campus", "block": "Block A", "phone": "9825011099" }
+]
