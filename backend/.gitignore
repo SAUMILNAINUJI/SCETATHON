@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+!.env.example
+uploads/**
+!uploads/.gitkeep
+!uploads/cleaning/
+uploads/cleaning/*
+!uploads/cleaning/.gitkeep
+!uploads/complaints/
+uploads/complaints/*
+!uploads/complaints/.gitkeep
+coverage/
