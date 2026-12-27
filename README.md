@@ -64,8 +64,6 @@ These accounts are for local demonstration only. Each account uses the shared de
 | Student | `student@iswachh.test` |
 | Faculty | `faculty@iswachh.test` |
 
-Downloadable plain-text list: [docs/DEMO_CREDENTIALS.txt](docs/DEMO_CREDENTIALS.txt).
-
 Never use these accounts or credentials in a deployed environment. The development seed command refuses to run when `NODE_ENV=production`.
 
 ## Authentication and authorization

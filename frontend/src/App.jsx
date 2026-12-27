@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { Toaster } from 'sonner'
+import { Toaster, toast } from 'sonner'
+import Brand from './components/Brand.jsx'
 import { useAuth } from './context/AuthContext.jsx'
 import LandingPage from './pages/LandingPage.jsx'
 
@@ -11,6 +12,21 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'))
 
 function LoadingPage() {
   return <main className="app-loading" role="status">Loading i-Swachh...</main>
+}
+
+function ServerUnavailable({ onRetry }) {
+  return (
+    <main className="server-unavailable">
+      <section className="server-unavailable-card" aria-labelledby="server-unavailable-title">
+        <Brand />
+        <div>
+          <h1 id="server-unavailable-title">Server not reachable</h1>
+          <p>The i-Swachh server could not be reached. Check the connection and try again.</p>
+          <button type="button" onClick={onRetry}>Retry</button>
+        </div>
+      </section>
+    </main>
+  )
 }
 
 function ProtectedRoute({ children, roles }) {
@@ -41,11 +57,20 @@ function LandingRoute() {
 }
 
 export default function App() {
-  const { sessionError } = useAuth()
+  const { sessionError, retrySession } = useAuth()
 
   useEffect(() => {
     if (sessionError) toast.error(sessionError)
   }, [sessionError])
+
+  if (sessionError) {
+    return (
+      <>
+        <Toaster position="top-right" richColors />
+        <ServerUnavailable onRetry={retrySession} />
+      </>
+    )
+  }
 
   return (
     <>

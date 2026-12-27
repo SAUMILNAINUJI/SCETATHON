@@ -7,7 +7,6 @@ import {
   CalendarClock,
   Check,
   ChevronRight,
-  CircleHelp,
   ClipboardCheck,
   Flame,
   KeyRound,
@@ -157,15 +156,10 @@ function Sidebar({ user, activePath, open, onClose, onLogout }) {
           })}
         </nav>
         <div className="sidebar-bottom">
-          <div className="sidebar-help">
-            <span className="sidebar-help-icon"><CircleHelp size={17} /></span>
-            <div><b>Need a hand?</b><small>Your campus administrator can help</small></div>
-          </div>
-          <Link className="sidebar-link sidebar-exit" to="/"><ArrowRight className="exit-arrow" size={17} /> Back to website</Link>
           <div className="sidebar-user">
             <div className="avatar">{user.fullName.slice(0, 1).toUpperCase()}</div>
             <div><b>{user.fullName}</b><small>{details.label}</small></div>
-            <button className="icon-button" type="button" aria-label="Sign out" onClick={onLogout}><LogOut size={16} /></button>
+            <button className="sidebar-signout" type="button" onClick={onLogout}><LogOut size={15} /> Sign out</button>
           </div>
         </div>
       </aside>

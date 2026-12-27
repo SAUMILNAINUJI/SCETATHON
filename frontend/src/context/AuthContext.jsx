@@ -7,6 +7,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [sessionError, setSessionError] = useState('')
+  const [sessionRetry, setSessionRetry] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -26,6 +27,12 @@ export function AuthProvider({ children }) {
         if (active) setLoading(false)
       })
     return () => { active = false }
+  }, [sessionRetry])
+
+  const retrySession = useCallback(() => {
+    setSessionError('')
+    setLoading(true)
+    setSessionRetry((attempt) => attempt + 1)
   }, [])
 
   const login = useCallback(async (credentials) => {
@@ -52,8 +59,8 @@ export function AuthProvider({ children }) {
   const updateUser = useCallback((nextUser) => setUser(nextUser), [])
 
   const value = useMemo(
-    () => ({ user, loading, sessionError, login, register, logout, updateUser }),
-    [user, loading, sessionError, login, register, logout, updateUser],
+    () => ({ user, loading, sessionError, login, register, logout, updateUser, retrySession }),
+    [user, loading, sessionError, login, register, logout, updateUser, retrySession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -32,10 +32,11 @@ const workerEmail = `worker-${emailSuffix}@auth-test.invalid`
 const contractorEmail = `contractor-${emailSuffix}@auth-test.invalid`
 const studentEmail = `student-${emailSuffix}@auth-test.invalid`
 const facultyEmail = `faculty-${emailSuffix}@auth-test.invalid`
+const rateLimitLoginEmail = `rate-limit-login-${emailSuffix}@auth-test.invalid`
 const importedStaffEmail = `json-import-${emailSuffix}@auth-test.invalid`
 const unassignedSupervisorEmail = `unassigned-supervisor-${emailSuffix}@auth-test.invalid`
 const demoPassword = 'TestCampusPassword@2026'
-const testEmails = [adminEmail, workerEmail, contractorEmail, studentEmail, facultyEmail, importedStaffEmail, unassignedSupervisorEmail, `managed-worker-${emailSuffix}@auth-test.invalid`, `managed-worker-two-${emailSuffix}@auth-test.invalid`, `managed-contractor-${emailSuffix}@auth-test.invalid`, `managed-contractor-two-${emailSuffix}@auth-test.invalid`, `managed-supervisor-${emailSuffix}@auth-test.invalid`]
+const testEmails = [adminEmail, workerEmail, contractorEmail, studentEmail, facultyEmail, rateLimitLoginEmail, importedStaffEmail, unassignedSupervisorEmail, `managed-worker-${emailSuffix}@auth-test.invalid`, `managed-worker-two-${emailSuffix}@auth-test.invalid`, `managed-contractor-${emailSuffix}@auth-test.invalid`, `managed-contractor-two-${emailSuffix}@auth-test.invalid`, `managed-supervisor-${emailSuffix}@auth-test.invalid`]
 const importFileName = `phase9-import-${emailSuffix}.json`
 const staffImportHistoryIds = []
 const resourceIds = []
@@ -119,6 +120,7 @@ before(async () => {
     { fullName: 'Test Administrator', email: adminEmail, passwordHash, role: 'admin', status: 'active' },
     { fullName: 'Test Student', email: studentEmail, passwordHash, role: 'student', status: 'active' },
     { fullName: 'Test Faculty', email: facultyEmail, passwordHash, role: 'faculty', status: 'active' },
+    { fullName: 'Rate Limit Test User', email: rateLimitLoginEmail, passwordHash, role: 'student', status: 'active' },
   ])
 
   server = createApp({ clientOrigin: origin }).listen(0, '127.0.0.1')
@@ -1226,7 +1228,15 @@ test('admin JSON staff import validates, deduplicates, records privacy-safe hist
   })).status, 403)
 })
 
-test('authentication requests are rate limited after repeated attempts', async () => {
+test('successful logins do not consume the rate limit but repeated failures do', async () => {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const successfulLogin = await request('/auth/login', {
+      method: 'POST',
+      body: { email: rateLimitLoginEmail, password: demoPassword },
+    })
+    assert.equal(successfulLogin.status, 200)
+  }
+
   let blocked
   for (let attempt = 0; attempt < 15; attempt += 1) {
     blocked = await request('/auth/login', {
