@@ -1,0 +1,27 @@
+{
+  "name": "i-swachh-scet",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c green,cyan \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:frontend": "npm --workspace frontend run dev",
+    "dev:backend": "npm --workspace backend run dev",
+    "seed:dev": "npm --workspace backend run seed:dev",
+    "test": "npm --workspace backend test",
+    "build": "npm --workspace frontend run build",
+    "start:backend": "npm --workspace backend run start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    }
+  }
+}

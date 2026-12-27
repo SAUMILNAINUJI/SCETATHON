@@ -1,0 +1,78 @@
+import mongoose from 'mongoose'
+
+export const COMPLAINT_CATEGORIES = [
+  'dirty-washroom',
+  'water-leakage',
+  'overflowing-dustbin',
+  'bad-smell',
+  'unclean-classroom',
+  'broken-sanitation-facilities',
+  'other-hygiene-issues',
+]
+
+export const COMPLAINT_STATUSES = ['open', 'assigned', 'in-progress', 'resolved', 'closed']
+
+const updateSchema = new mongoose.Schema(
+  {
+    actor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    kind: {
+      type: String,
+      enum: ['submitted', 'assigned', 'status', 'progress', 'linked', 'resolution-confirmed', 'reopened', 'escalated'],
+      required: true,
+    },
+    message: { type: String, required: true, trim: true, maxlength: 500 },
+    status: { type: String, enum: COMPLAINT_STATUSES, required: true },
+  },
+  { timestamps: true },
+)
+
+const escalationSchema = new mongoose.Schema(
+  {
+    level: { type: String, enum: ['supervisor', 'admin'], required: true },
+    reason: { type: String, required: true, trim: true, maxlength: 500 },
+    actor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    escalatedAt: { type: Date, required: true, default: Date.now },
+  },
+  { _id: false },
+)
+
+const photoSchema = new mongoose.Schema(
+  {
+    filename: { type: String, required: true },
+    mimeType: { type: String, enum: ['image/jpeg', 'image/png', 'image/webp'], required: true },
+    size: { type: Number, required: true, min: 1 },
+  },
+  { _id: false },
+)
+
+const complaintSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    category: { type: String, enum: COMPLAINT_CATEGORIES, required: true },
+    description: { type: String, required: true, trim: true, maxlength: 2000 },
+    reporter: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    resource: { type: mongoose.Schema.Types.ObjectId, ref: 'CampusResource', required: true, index: true },
+    status: { type: String, enum: COMPLAINT_STATUSES, required: true, default: 'open', index: true },
+    assignedSupervisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    responsibleTeam: { type: String, trim: true, maxlength: 100 },
+    linkedComplaint: { type: mongoose.Schema.Types.ObjectId, ref: 'Complaint', default: null },
+    photos: { type: [photoSchema], default: [] },
+    updates: { type: [updateSchema], default: [] },
+    resolutionDueAt: { type: Date, required: true, index: true },
+    resolvedAt: { type: Date },
+    closedAt: { type: Date },
+    supervisorEscalatedAt: { type: Date },
+    escalatedAt: { type: Date },
+    escalationHistory: { type: [escalationSchema], default: [] },
+    cleanlinessRating: { type: Number, min: 1, max: 5 },
+    ratingComment: { type: String, trim: true, maxlength: 500 },
+    seedKey: { type: String, unique: true, sparse: true, select: false },
+  },
+  { timestamps: true },
+)
+
+complaintSchema.index({ status: 1, createdAt: -1 })
+complaintSchema.index({ resource: 1, category: 1, status: 1, createdAt: -1 })
+complaintSchema.index({ assignedSupervisor: 1, status: 1, resolutionDueAt: 1 })
+
+export default mongoose.model('Complaint', complaintSchema)
