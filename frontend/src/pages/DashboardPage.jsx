@@ -47,6 +47,8 @@ import TaskOverview from '../components/tasks/TaskOverview.jsx'
 import ComplaintOverview from '../components/complaints/ComplaintOverview.jsx'
 import QuickAccessBar from '../components/layout/QuickAccessBar.jsx'
 import OfflineBanner from '../components/layout/OfflineBanner.jsx'
+import Modal from '../components/ui/Modal.jsx'
+import { getUserQueue } from '../lib/offlineDb.js'
 
 const CleaningTasksPage = lazy(() => import('./CleaningTasksPage.jsx'))
 const ComplaintsPage = lazy(() => import('./ComplaintsPage.jsx'))
@@ -602,15 +604,28 @@ export default function DashboardPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [signoutQueueCount, setSignoutQueueCount] = useState(0)
 
   async function handleLogout() {
     try {
-      await logout()
+      const pending = user?.id ? await getUserQueue(user.id).catch(() => []) : []
+      if (pending.length > 0) {
+        setSignoutQueueCount(pending.length)
+        return
+      }
+      await logout({ discardQueue: false })
       toast.success('You have been signed out.')
       navigate('/login', { replace: true })
     } catch (error) {
       toast.error(getApiError(error))
     }
+  }
+
+  async function confirmLogout(discardQueue) {
+    setSignoutQueueCount(0)
+    await logout({ discardQueue })
+    toast.success(discardQueue ? 'Signed out and discarded saved items.' : 'Signed out. Saved items kept on this device.')
+    navigate('/login', { replace: true })
   }
 
   async function handlePasswordChanged() {
@@ -674,6 +689,16 @@ export default function DashboardPage() {
           <footer className="dashboard-footer"><span>i-Swachh SCET · {roleDetails[user.role].label} workspace</span><button type="button" onClick={handleLogout}>Sign out <ArrowRight size={14} /></button></footer>
         </div>
       </section>
+      <Modal open={signoutQueueCount > 0} onClose={() => setSignoutQueueCount(0)} title="Unsent offline items">
+        <p className="modal-copy">
+          {signoutQueueCount} item{signoutQueueCount === 1 ? ' is' : 's are'} not uploaded yet. Keep them for your account on this device, or discard them.
+        </p>
+        <div className="modal-actions" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Button type="button" variant="outline" onClick={() => setSignoutQueueCount(0)}>Cancel</Button>
+          <Button type="button" variant="danger" onClick={() => confirmLogout(true)}>Discard &amp; sign out</Button>
+          <Button type="button" onClick={() => confirmLogout(false)}>Keep &amp; sign out</Button>
+        </div>
+      </Modal>
     </main>
   )
 }
