@@ -72,6 +72,14 @@ export async function register(req, res, next) {
     if (mobile) userData.mobile = mobile
     const user = await User.create(userData)
 
+    if (mobile) {
+      return res.status(202).json({
+        status: 'otp-required',
+        message: 'Verify your mobile number with the OTP to continue.',
+        user: publicUser(user),
+      })
+    }
+
     if (status === 'pending') {
       return res.status(202).json({
         status: 'pending',
@@ -323,6 +331,9 @@ export async function verifyMobileOtp(req, res, next) {
     user.otpExpiresAt = undefined
     user.otpAttempts = 0
     await user.save()
+    if (user.status === 'active') {
+      setSessionCookie(res, user)
+    }
     return res.json({ status: 'ok', message: 'Mobile number verified.', user: publicUser(user) })
   } catch (error) {
     return next(error)

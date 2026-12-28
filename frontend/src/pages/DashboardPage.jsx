@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import Brand from '../components/Brand.jsx'
 import Badge from '../components/ui/Badge.jsx'
@@ -47,6 +48,8 @@ import TaskOverview from '../components/tasks/TaskOverview.jsx'
 import ComplaintOverview from '../components/complaints/ComplaintOverview.jsx'
 import QuickAccessBar from '../components/layout/QuickAccessBar.jsx'
 import OfflineBanner from '../components/layout/OfflineBanner.jsx'
+import Modal from '../components/ui/Modal.jsx'
+import { getUserQueue } from '../lib/offlineDb.js'
 
 const CleaningTasksPage = lazy(() => import('./CleaningTasksPage.jsx'))
 const ComplaintsPage = lazy(() => import('./ComplaintsPage.jsx'))
@@ -119,29 +122,30 @@ const roleBadgeTone = {
 }
 
 function Sidebar({ user, activePath, open, onClose, onLogout }) {
+  const { t } = useTranslation()
   const details = roleDetails[user.role]
   const navigation = [
-    { to: '/app', label: roleNavLabel[user.role], icon: details.icon, end: true },
+    { to: '/app', label: t(`nav.${user.role === 'admin' ? 'adminOverview' : `${user.role}Home`}`), icon: details.icon, end: true },
     ...(user.role === 'admin' ? [
-      { to: '/app/resources', label: 'Campus resources', icon: Building2 },
-      { to: '/app/tasks', label: 'Cleaning tasks', icon: ClipboardList },
-      { to: '/app/analytics', label: 'Reports & analytics', icon: BarChart3 },
-      { to: '/app/smart-tools', label: 'Hotspots & priorities', icon: Flame },
-      { to: '/app/schedules', label: 'Cleaning schedules', icon: CalendarClock },
-      { to: '/app/staff', label: 'Staff management', icon: ClipboardList },
-      { to: '/app/accounts', label: 'Account management', icon: Users },
+      { to: '/app/resources', label: t('nav.campusResources'), icon: Building2 },
+      { to: '/app/tasks', label: t('nav.cleaningTasks'), icon: ClipboardList },
+      { to: '/app/analytics', label: t('nav.reportsAnalytics'), icon: BarChart3 },
+      { to: '/app/smart-tools', label: t('nav.hotspotsPriorities'), icon: Flame },
+      { to: '/app/schedules', label: t('nav.cleaningSchedules'), icon: CalendarClock },
+      { to: '/app/staff', label: t('nav.staffManagement'), icon: ClipboardList },
+      { to: '/app/accounts', label: t('nav.accountManagement'), icon: Users },
     ] : ['supervisor', 'contractor', 'worker'].includes(user.role) ? [
-      { to: '/app/tasks', label: 'Cleaning tasks', icon: ClipboardList },
+      { to: '/app/tasks', label: t('nav.cleaningTasks'), icon: ClipboardList },
       ...(user.role === 'supervisor' ? [
-        { to: '/app/analytics', label: 'Reports & analytics', icon: BarChart3 },
-        { to: '/app/smart-tools', label: 'Hotspots & priorities', icon: Flame },
+        { to: '/app/analytics', label: t('nav.reportsAnalytics'), icon: BarChart3 },
+        { to: '/app/smart-tools', label: t('nav.hotspotsPriorities'), icon: Flame },
       ] : []),
     ] : []),
     ...(['admin', 'supervisor', 'contractor', 'worker', 'student', 'faculty'].includes(user.role) ? [
-      { to: '/app/complaints', label: 'Complaints', icon: ClipboardCheck },
+      { to: '/app/complaints', label: t('common.complaints'), icon: ClipboardCheck },
     ] : []),
-    { to: '/app/profile', label: 'My profile', icon: UserRound },
-    { to: '/app/security', label: 'Password & security', icon: KeyRound },
+    { to: '/app/profile', label: t('common.myProfile'), icon: UserRound },
+    { to: '/app/security', label: t('common.security'), icon: KeyRound },
   ]
 
   return (
@@ -170,8 +174,8 @@ function Sidebar({ user, activePath, open, onClose, onLogout }) {
         <div className="sidebar-bottom">
           <div className="sidebar-user">
             <div className="avatar">{user.fullName.slice(0, 1).toUpperCase()}</div>
-            <div><b>{user.fullName}</b><small>{details.label}</small></div>
-            <button className="sidebar-signout" type="button" onClick={onLogout}><LogOut size={15} /> Sign out</button>
+            <div><b>{user.fullName}</b><small>{t(`roles.${user.role}`)}</small></div>
+            <button className="sidebar-signout" type="button" onClick={onLogout}><LogOut size={15} /> {t('common.signOut')}</button>
           </div>
         </div>
       </aside>
@@ -180,13 +184,14 @@ function Sidebar({ user, activePath, open, onClose, onLogout }) {
 }
 
 function Topbar({ title, user, isInnerPage, onBack, onMenu, onLogout }) {
+  const { t } = useTranslation()
   return (
     <header className="dashboard-topbar">
       <button className="mobile-menu-button dash-mobile-menu" type="button" onClick={onMenu} aria-label="Open workspace navigation"><Menu size={21} /></button>
       {isInnerPage && (
-        <button className="topbar-back-btn" type="button" onClick={onBack} aria-label="Go back">
+        <button className="topbar-back-btn" type="button" onClick={onBack} aria-label={t('common.back')}>
           <ArrowLeft size={18} />
-          <span>Back</span>
+          <span>{t('common.back')}</span>
         </button>
       )}
       <nav className="breadcrumb" aria-label="Breadcrumb">
@@ -199,14 +204,15 @@ function Topbar({ title, user, isInnerPage, onBack, onMenu, onLogout }) {
         )}
       </nav>
       <div className="topbar-actions">
-        <Badge tone={roleBadgeTone[user.role]} dot>{roleDetails[user.role].label}</Badge>
-        <button className="topbar-avatar" type="button" onClick={onLogout} aria-label="Sign out">{user.fullName.slice(0, 1).toUpperCase()}</button>
+        <Badge tone={roleBadgeTone[user.role]} dot className="topbar-role-badge">{t(`roles.${user.role}`)}</Badge>
+        <button className="topbar-avatar" type="button" onClick={onLogout} aria-label={t('common.signOut')}>{user.fullName.slice(0, 1).toUpperCase()}</button>
       </div>
     </header>
   )
 }
 
 function StudentHome({ user }) {
+  const { t } = useTranslation()
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -231,23 +237,23 @@ function StudentHome({ user }) {
   return (
     <div className="student-home">
       <PageHeaderBand
-        kicker="Student community"
-        title="Spot a hygiene issue?"
-        description="Scan the place QR code to report it in a few seconds and track every step until it is cleaned."
+        kicker={t('student.kicker')}
+        title={t('student.heroTitle')}
+        description={t('student.heroDescription')}
         action={(
           <Button
             size="lg"
             className="student-scan-cta phb-cta-light"
             onClick={() => navigate('/app/complaints?action=report')}
           >
-            <Camera size={20} /> Scan and Report
+            <Camera size={20} /> {t('nav.scanAndReport')}
           </Button>
         )}
       />
 
       <section className="student-section" aria-labelledby="student-categories-heading">
         <div className="student-section-heading">
-          <h2 id="student-categories-heading">Report by problem</h2>
+          <h2 id="student-categories-heading">{t('student.reportByProblem')}</h2>
         </div>
         <div className="student-category-grid">
           {COMPLAINT_CATEGORY_ITEMS.map((item) => {
@@ -259,7 +265,7 @@ function StudentHome({ user }) {
                 className="student-category-tile"
               >
                 <span className="student-category-icon"><Icon size={20} /></span>
-                <span>{item.label}</span>
+                <span>{t(`categories.${item.key}`)}</span>
               </Link>
             )
           })}
@@ -268,9 +274,9 @@ function StudentHome({ user }) {
 
       <section className="student-section" aria-labelledby="student-reports-heading">
         <div className="student-section-heading">
-          <h2 id="student-reports-heading">My reports</h2>
+          <h2 id="student-reports-heading">{t('student.myReports')}</h2>
           <Link to="/app/complaints" className="task-overview-link">
-            View all <ArrowRight size={14} />
+            {t('student.viewAll')} <ArrowRight size={14} />
           </Link>
         </div>
 
@@ -352,27 +358,71 @@ function WorkspaceHome({ user }) {
         action={<Badge tone={user.status === 'active' ? 'success' : 'warning'} dot>{user.status}</Badge>}
       />
       {error && <div className="auth-error workspace-error" role="alert">{error}<button type="button" onClick={() => { setError(''); setRetry((value) => value + 1) }}>Retry</button></div>}
-      <Card className="role-welcome-card">
-        <div className="role-welcome-icon"><Icon size={25} /></div>
-        <div>
-          <span className="panel-eyebrow">YOUR ACCOUNT</span>
-          <h2>{user.fullName}</h2>
-          <p>{user.email}</p>
-          <span className="role-account-note"><Check size={14} /> Your {details.label.toLowerCase()} account is active and verified.</span>
+      {['supervisor', 'contractor'].includes(user.role) ? (
+        <div className="role-quick-links">
+          {user.role === 'supervisor' ? (
+            <>
+              <Link to="/app/tasks?status=pending-verification" className="role-quick-card">
+                <span className="quick-link-icon"><ClipboardCheck size={18} /></span>
+                <span><b>Verify cleaning submissions</b><small>Approve or reject worker photos awaiting review</small></span>
+                <ChevronRight size={17} />
+              </Link>
+              <Link to="/app/complaints" className="role-quick-card">
+                <span className="quick-link-icon"><ClipboardList size={18} /></span>
+                <span><b>Assign &amp; track complaints</b><small>Route open complaints to contractors</small></span>
+                <ChevronRight size={17} />
+              </Link>
+              <Link to="/app/analytics" className="role-quick-card">
+                <span className="quick-link-icon"><BarChart3 size={18} /></span>
+                <span><b>Reports &amp; analytics</b><small>Review hygiene scores and export reports</small></span>
+                <ChevronRight size={17} />
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link to="/app/tasks?status=pending" className="role-quick-card">
+                <span className="quick-link-icon"><ClipboardList size={18} /></span>
+                <span><b>Assign open tasks</b><small>Allocate pending cleaning tasks to your workers</small></span>
+                <ChevronRight size={17} />
+              </Link>
+              <Link to="/app/complaints?status=open" className="role-quick-card">
+                <span className="quick-link-icon"><ClipboardCheck size={18} /></span>
+                <span><b>Review assigned complaints</b><small>Check complaint details and assign workers</small></span>
+                <ChevronRight size={17} />
+              </Link>
+              <Link to="/app/tasks" className="role-quick-card">
+                <span className="quick-link-icon"><Users size={18} /></span>
+                <span><b>Monitor team progress</b><small>View active, completed, and sent-back work</small></span>
+                <ChevronRight size={17} />
+              </Link>
+            </>
+          )}
         </div>
-      </Card>
-      <div className="role-quick-links">
-        <Link to="/app/profile" className="role-quick-card">
-          <span className="quick-link-icon"><UserRound size={18} /></span>
-          <span><b>Update your profile</b><small>Keep your account details current</small></span>
-          <ChevronRight size={17} />
-        </Link>
-        <Link to="/app/security" className="role-quick-card">
-          <span className="quick-link-icon"><Shield size={18} /></span>
-          <span><b>Account security</b><small>Manage your password and sessions</small></span>
-          <ChevronRight size={17} />
-        </Link>
-      </div>
+      ) : (
+        <>
+          <Card className="role-welcome-card">
+            <div className="role-welcome-icon"><Icon size={25} /></div>
+            <div>
+              <span className="panel-eyebrow">YOUR ACCOUNT</span>
+              <h2>{user.fullName}</h2>
+              <p>{user.email}</p>
+              <span className="role-account-note"><Check size={14} /> Your {details.label.toLowerCase()} account is active and verified.</span>
+            </div>
+          </Card>
+          <div className="role-quick-links">
+            <Link to="/app/profile" className="role-quick-card">
+              <span className="quick-link-icon"><UserRound size={18} /></span>
+              <span><b>Update your profile</b><small>Keep your account details current</small></span>
+              <ChevronRight size={17} />
+            </Link>
+            <Link to="/app/security" className="role-quick-card">
+              <span className="quick-link-icon"><Shield size={18} /></span>
+              <span><b>Account security</b><small>Manage your password and sessions</small></span>
+              <ChevronRight size={17} />
+            </Link>
+          </div>
+        </>
+      )}
       {user.role === 'admin' && (
         <Card className="admin-shortcut">
           <div className="admin-shortcut-icon"><Users size={20} /></div>
@@ -602,15 +652,28 @@ export default function DashboardPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [signoutQueueCount, setSignoutQueueCount] = useState(0)
 
   async function handleLogout() {
     try {
-      await logout()
+      const pending = user?.id ? await getUserQueue(user.id).catch(() => []) : []
+      if (pending.length > 0) {
+        setSignoutQueueCount(pending.length)
+        return
+      }
+      await logout({ discardQueue: false })
       toast.success('You have been signed out.')
       navigate('/login', { replace: true })
     } catch (error) {
       toast.error(getApiError(error))
     }
+  }
+
+  async function confirmLogout(discardQueue) {
+    setSignoutQueueCount(0)
+    await logout({ discardQueue })
+    toast.success(discardQueue ? 'Signed out and discarded saved items.' : 'Signed out. Saved items kept on this device.')
+    navigate('/login', { replace: true })
   }
 
   async function handlePasswordChanged() {
@@ -674,6 +737,16 @@ export default function DashboardPage() {
           <footer className="dashboard-footer"><span>i-Swachh SCET · {roleDetails[user.role].label} workspace</span><button type="button" onClick={handleLogout}>Sign out <ArrowRight size={14} /></button></footer>
         </div>
       </section>
+      <Modal open={signoutQueueCount > 0} onClose={() => setSignoutQueueCount(0)} title="Unsent offline items">
+        <p className="modal-copy">
+          {signoutQueueCount} item{signoutQueueCount === 1 ? ' is' : 's are'} not uploaded yet. Keep them for your account on this device, or discard them.
+        </p>
+        <div className="modal-actions" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Button type="button" variant="outline" onClick={() => setSignoutQueueCount(0)}>Cancel</Button>
+          <Button type="button" variant="danger" onClick={() => confirmLogout(true)}>Discard &amp; sign out</Button>
+          <Button type="button" onClick={() => confirmLogout(false)}>Keep &amp; sign out</Button>
+        </div>
+      </Modal>
     </main>
   )
 }

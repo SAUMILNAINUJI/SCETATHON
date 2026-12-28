@@ -2981,3 +2981,51 @@ h1, h2, h3, h4, h5, h6 {
   .modal-backdrop { position: static; background: #fff; padding: 0; }
   .qr-print-modal { box-shadow: none; border: 0; max-height: none; width: 100% !important; }
 }
+
+/* === Fix 5: Mobile Horizontal Overflow & Report Step Layout === */
+
+html, body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+.dashboard-shell,
+.dashboard-main,
+.dashboard-content {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+.complaint-form-step,
+.complaint-photo-upload,
+.complaint-description-input,
+.report-stepper,
+.report-summary-chip {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.complaint-photo-upload span,
+.complaint-photo-upload small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.complaint-create-modal {
+  overflow-x: hidden;
+}
+
+@media (max-width: 640px) {
+  .dashboard-topbar {
+    gap: 8px;
+    padding: 0 12px;
+  }
+  .dashboard-topbar .breadcrumb,
+  .dashboard-topbar .topbar-role-badge {
+    display: none;
+  }
+  .dashboard-topbar .topbar-actions {
+    margin-left: auto;
+  }
+  .dashboard-content {
+    padding: 16px 12px calc(100px + env(safe-area-inset-bottom, 0px));
+  }
+}

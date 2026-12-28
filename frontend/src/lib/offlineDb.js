@@ -27,6 +27,11 @@ export async function loadUserCache(userId, name) {
   return offlineDb.cache.get(cacheKey(userId, name))
 }
 
+export async function clearUserCacheOnly(userId) {
+  if (!userId) return
+  await offlineDb.cache.where('userId').equals(userId).delete()
+}
+
 export async function clearUserOfflineData(userId) {
   if (!userId) {
     await offlineDb.cache.clear()
@@ -126,8 +131,17 @@ export async function syncOfflineQueue(currentUserId) {
         })
       } else if (item.type === 'task-submit') {
         if (item.payload.qrValue) {
-          await api.post(`/tasks/${item.payload.taskId}/verify-resource`, { qrValue: item.payload.qrValue })
-          await api.post(`/tasks/${item.payload.taskId}/start`)
+          try {
+            await api.post(`/tasks/${item.payload.taskId}/verify-resource`, { qrValue: item.payload.qrValue })
+          } catch (verifyError) {
+            // Ignore 409/404 if the task was already verified or started on a previous attempt
+            if (![409, 404].includes(verifyError.response?.status)) throw verifyError
+          }
+          try {
+            await api.post(`/tasks/${item.payload.taskId}/start`)
+          } catch (startError) {
+            if (startError.response?.status !== 409) throw startError
+          }
         }
         await api.post(`/tasks/${item.payload.taskId}/submit`, buildTaskSubmitFormData(item), {
           headers: { 'Content-Type': 'multipart/form-data' },

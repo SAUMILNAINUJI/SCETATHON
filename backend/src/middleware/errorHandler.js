@@ -28,9 +28,11 @@ export function errorHandler(error, req, res, next) {
       ? 'UPLOAD_TOO_LARGE'
       : error.name === 'MulterError' && error.code === 'LIMIT_FILE_COUNT'
         ? 'UPLOAD_TOO_MANY'
-        : error.code === 11000
-          ? 'DUPLICATE_ENTRY'
-          : error.errorCode || 'REQUEST_FAILED'
+        : error.name === 'MulterError' && error.code === 'LIMIT_FIELD_COUNT'
+          ? 'UPLOAD_TOO_MANY_FIELDS'
+          : error.code === 11000
+            ? 'DUPLICATE_ENTRY'
+            : error.errorCode || 'REQUEST_FAILED'
 
   res.status(statusCode).json({
     status: 'error',

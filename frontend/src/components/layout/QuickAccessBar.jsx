@@ -280,9 +280,70 @@ export default function QuickAccessBar({ role }) {
     }
   }
 
-  const allPages = useMemo(() => getAllPagesForRole(role), [role])
-  const mobileItems = useMemo(() => getMobileItems(role, counts), [role, counts])
-  const desktopActions = useMemo(() => getDesktopActions(role), [role])
+  const allPages = useMemo(() => getAllPagesForRole(role).map((item) => ({
+    ...item,
+    label: t({
+      'Home': 'common.home',
+      'Campus resources': 'nav.campusResources',
+      'Cleaning tasks': 'nav.cleaningTasks',
+      'Complaints': 'common.complaints',
+      'Reports & analytics': 'nav.reportsAnalytics',
+      'Hotspots & priorities': 'nav.hotspotsPriorities',
+      'Cleaning schedules': 'nav.cleaningSchedules',
+      'Staff management': 'nav.staffManagement',
+      'Account management': 'nav.accountManagement',
+      'My profile': 'common.myProfile',
+      'Password & security': 'common.security',
+      'Verify submissions': 'nav.verifyWork',
+      'New complaints': 'nav.newComplaints',
+      'All complaints': 'common.complaints',
+      'To do': 'nav.todo',
+      'Done': 'nav.done',
+      'My reports': 'nav.myReports',
+      'Scan and Report': 'nav.scanAndReport',
+      'Notifications': 'common.notifications',
+    }[item.label] || item.label),
+  })), [role, t])
+  const mobileItems = useMemo(() => getMobileItems(role, counts).map((item) => ({
+    ...item,
+    label: t({
+      'Home': 'common.home',
+      'To do': 'nav.todo',
+      'Scan': 'nav.scan',
+      'Done': 'nav.done',
+      'Profile': 'common.profile',
+      'Assign': 'nav.assign',
+      'Complaints': 'common.complaints',
+      'Team': 'nav.team',
+      'Verify': 'nav.verify',
+      'More': 'common.more',
+      'Add': 'nav.add',
+      'Reports': 'nav.reports',
+      'My reports': 'nav.myReports',
+      'Report': 'nav.report',
+      'Alerts': 'common.alerts',
+    }[item.label] || item.label),
+  })), [role, counts, t])
+  const desktopActions = useMemo(() => getDesktopActions(role).map((item) => ({
+    ...item,
+    label: t({
+      'Complaints': 'common.complaints',
+      'Add resource': 'nav.addResource',
+      'Reports': 'nav.reports',
+      'Staff': 'nav.staff',
+      'Verify work': 'nav.verifyWork',
+      'Hotspots': 'nav.hotspots',
+      'Assign tasks': 'nav.assignTasks',
+      'New complaints': 'nav.newComplaints',
+      'Task board': 'nav.taskBoard',
+      'To do': 'nav.todo',
+      'Scan QR': 'nav.scanQr',
+      'Done': 'nav.done',
+      'Scan and Report': 'nav.scanAndReport',
+      'My reports': 'nav.myReports',
+      'Profile': 'common.profile',
+    }[item.label] || item.label),
+  })), [role, t])
   const totalUnread = counts.complaints + counts.tasks
 
   const morePages = useMemo(() => {
@@ -360,7 +421,7 @@ export default function QuickAccessBar({ role }) {
               <div className="qab-search-dropdown" role="listbox" aria-label="Search results">
                 {searchResults.pages.length > 0 && (
                   <div className="qab-search-group">
-                    <span className="qab-search-heading">Pages</span>
+                    <span className="qab-search-heading">{t('common.pages')}</span>
                     {searchResults.pages.map((page) => {
                       const Icon = page.icon
                       return (
@@ -375,7 +436,7 @@ export default function QuickAccessBar({ role }) {
 
                 {searchResults.places.length > 0 && (
                   <div className="qab-search-group">
-                    <span className="qab-search-heading">Places</span>
+                    <span className="qab-search-heading">{t('common.places')}</span>
                     {searchResults.places.map((place) => (
                       <button
                         key={place._id}
@@ -395,7 +456,7 @@ export default function QuickAccessBar({ role }) {
 
                 {searchResults.complaints.length > 0 && (
                   <div className="qab-search-group">
-                    <span className="qab-search-heading">Complaints</span>
+                    <span className="qab-search-heading">{t('common.complaints')}</span>
                     {searchResults.complaints.map((complaint) => (
                       <button
                         key={complaint._id}
@@ -414,7 +475,7 @@ export default function QuickAccessBar({ role }) {
                 {searchResults.pages.length === 0
                   && searchResults.places.length === 0
                   && searchResults.complaints.length === 0 && (
-                    <div className="qab-search-empty">No matching results found.</div>
+                    <div className="qab-search-empty">{t('common.noResults')}</div>
                 )}
               </div>
             )}
@@ -510,7 +571,7 @@ export default function QuickAccessBar({ role }) {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="qab-sheet-header">
-              <h2>More pages</h2>
+              <h2>{t('common.morePages')}</h2>
               <button
                 type="button"
                 className="icon-button"

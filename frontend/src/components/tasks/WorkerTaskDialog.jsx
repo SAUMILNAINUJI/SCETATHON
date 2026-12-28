@@ -7,6 +7,8 @@ import TextField from '../ui/TextField.jsx'
 import VoiceInput from '../ui/VoiceInput.jsx'
 import TaskPhoto from './TaskPhoto.jsx'
 import { api, getApiError } from '../../lib/api.js'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { enqueueOfflineAction } from '../../lib/offlineDb.js'
 
 const ResourceQrScanner = lazy(() => import('./ResourceQrScanner.jsx'))
 
@@ -58,8 +60,10 @@ function SelectedPhotoThumbnails({ files, onRemove, label }) {
 }
 
 export default function WorkerTaskDialog({ open, onClose, task, onSaved }) {
+  const { user } = useAuth()
   const [showScanner, setShowScanner] = useState(false)
   const [manualValue, setManualValue] = useState('')
+  const [verifiedQrValue, setVerifiedQrValue] = useState('')
   const [verified, setVerified] = useState(false)
   const [started, setStarted] = useState(false)
   const [checklist, setChecklist] = useState(emptyChecklist)
@@ -89,12 +93,39 @@ export default function WorkerTaskDialog({ open, onClose, task, onSaved }) {
   const isInProgress = task.status === 'in-progress' || started
   const submission = task.latestSubmission
 
+  function matchesTaskQr(value) {
+    if (!value || !task?.resource?.resourceId) return false
+    const trimmed = String(value).trim()
+    const target = task.resource.resourceId.toUpperCase()
+    if (trimmed.toUpperCase() === target || trimmed.toUpperCase() === `ISWACHH:${target}`) return true
+    try {
+      const parsed = new URL(trimmed)
+      return parsed.pathname.toUpperCase().endsWith(`/R/${target}`)
+    } catch {
+      return trimmed.toUpperCase().includes(`/R/${target}`)
+    }
+  }
+
   async function verifyQr(value) {
     setShowScanner(false)
     setBusy(true)
     setError('')
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (!matchesTaskQr(value)) {
+        setError('The scanned QR code does not match the resource assigned to this task.')
+        setBusy(false)
+        return
+      }
+      setVerifiedQrValue(value)
+      setVerified(true)
+      setManualValue('')
+      toast.success('QR code matched offline. Will verify on server when uploaded.')
+      setBusy(false)
+      return
+    }
     try {
       const { data } = await api.post(`/tasks/${task.id}/verify-resource`, { qrValue: value })
+      setVerifiedQrValue(value)
       setVerified(true)
       setManualValue('')
       setShowScanner(false)
@@ -110,6 +141,13 @@ export default function WorkerTaskDialog({ open, onClose, task, onSaved }) {
   async function startCleaning() {
     setBusy(true)
     setError('')
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setVerified(true)
+      setStarted(true)
+      toast.success('Started offline. Complete checklist and photo, then submit.')
+      setBusy(false)
+      return
+    }
     try {
       await api.post(`/tasks/${task.id}/start`)
       setVerified(true)
@@ -127,11 +165,40 @@ export default function WorkerTaskDialog({ open, onClose, task, onSaved }) {
     event.preventDefault()
     setBusy(true)
     setError('')
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      try {
+        const queuedPhotos = [
+          ...beforePhotos.map((file) => ({ stage: 'before', name: file.name, type: file.type, blob: file })),
+          ...afterPhotos.map((file) => ({ stage: 'after', name: file.name, type: file.type, blob: file })),
+        ]
+        await enqueueOfflineAction({
+          userId: user?.id,
+          type: 'task-submit',
+          payload: {
+            taskId: task.id,
+            qrValue: verifiedQrValue || `ISWACHH:${task.resource?.resourceId}`,
+            checklist,
+            remarks,
+            hygieneScore,
+          },
+          photos: queuedPhotos,
+        })
+        window.dispatchEvent(new Event('iswachh-queue-updated'))
+        toast.success('Saved on phone, waiting to upload.')
+        onClose()
+      } catch {
+        setError('Could not save this submission offline. Please try again.')
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
     try {
       const formData = new FormData()
       formData.append('checklist', JSON.stringify(checklist))
       formData.append('remarks', remarks)
       formData.append('hygieneScore', hygieneScore)
+      formData.append('actionAt', new Date().toISOString())
       beforePhotos.forEach((photo) => formData.append('beforePhotos', photo))
       afterPhotos.forEach((photo) => formData.append('afterPhotos', photo))
       await api.post(`/tasks/${task.id}/submit`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })

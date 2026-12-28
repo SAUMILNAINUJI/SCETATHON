@@ -1234,8 +1234,14 @@ test('complaint cleaning tasks enforce assignment, QR, after-photo approval, rep
   noPhotoForm.append('qrValue', qrValue)
   noPhotoForm.append('category', 'dirty-washroom')
   noPhotoForm.append('description', 'The restroom has an overflowing bin that needs emptying.')
+  noPhotoForm.append('actionAt', new Date().toISOString())
+  noPhotoForm.append('clientRequestId', `offline-complaint-${emailSuffix}`)
   const noPhotoReport = await request('/complaints', { method: 'POST', cookie: studentSessionCookie, formData: noPhotoForm })
   assert.equal(noPhotoReport.status, 201)
+  const duplicateOfflineReport = await request('/complaints', { method: 'POST', cookie: studentSessionCookie, formData: noPhotoForm })
+  assert.equal(duplicateOfflineReport.status, 200)
+  assert.equal(duplicateOfflineReport.data.duplicate, true)
+  assert.equal(duplicateOfflineReport.data.complaint._id, noPhotoReport.data.complaint._id)
   const noPhotoComplaintId = noPhotoReport.data.complaint._id
   assert.equal(noPhotoReport.data.complaint.photos.length, 0)
   const noPhotoAssigned = await request(`/complaints/${noPhotoComplaintId}/assign`, {
@@ -1256,12 +1262,22 @@ test('complaint cleaning tasks enforce assignment, QR, after-photo approval, rep
     body: { qrValue },
   })).status, 200)
   assert.equal((await request(`/tasks/${noPhotoTaskId}/start`, { method: 'POST', cookie: workerCookie })).status, 200)
+  const noPhotoSubmissionForm = cleaningEvidenceForm({ includeBefore: false })
+  noPhotoSubmissionForm.append('actionAt', new Date().toISOString())
+  noPhotoSubmissionForm.append('clientRequestId', `offline-task-${emailSuffix}`)
   const noPhotoSubmission = await request(`/tasks/${noPhotoTaskId}/submit`, {
     method: 'POST',
     cookie: workerCookie,
-    formData: cleaningEvidenceForm({ includeBefore: false }),
+    formData: noPhotoSubmissionForm,
   })
   assert.equal(noPhotoSubmission.status, 201)
+  const duplicateTaskSubmission = await request(`/tasks/${noPhotoTaskId}/submit`, {
+    method: 'POST',
+    cookie: workerCookie,
+    formData: noPhotoSubmissionForm,
+  })
+  assert.equal(duplicateTaskSubmission.status, 201)
+  assert.equal(duplicateTaskSubmission.data.submission._id, noPhotoSubmission.data.submission._id)
   assert.equal((await request(`/tasks/${noPhotoTaskId}/verify`, {
     method: 'PATCH',
     cookie: supervisorCookie,
