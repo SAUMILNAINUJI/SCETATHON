@@ -358,27 +358,71 @@ function WorkspaceHome({ user }) {
         action={<Badge tone={user.status === 'active' ? 'success' : 'warning'} dot>{user.status}</Badge>}
       />
       {error && <div className="auth-error workspace-error" role="alert">{error}<button type="button" onClick={() => { setError(''); setRetry((value) => value + 1) }}>Retry</button></div>}
-      <Card className="role-welcome-card">
-        <div className="role-welcome-icon"><Icon size={25} /></div>
-        <div>
-          <span className="panel-eyebrow">YOUR ACCOUNT</span>
-          <h2>{user.fullName}</h2>
-          <p>{user.email}</p>
-          <span className="role-account-note"><Check size={14} /> Your {details.label.toLowerCase()} account is active and verified.</span>
+      {['supervisor', 'contractor'].includes(user.role) ? (
+        <div className="role-quick-links">
+          {user.role === 'supervisor' ? (
+            <>
+              <Link to="/app/tasks?status=pending-verification" className="role-quick-card">
+                <span className="quick-link-icon"><ClipboardCheck size={18} /></span>
+                <span><b>Verify cleaning submissions</b><small>Approve or reject worker photos awaiting review</small></span>
+                <ChevronRight size={17} />
+              </Link>
+              <Link to="/app/complaints" className="role-quick-card">
+                <span className="quick-link-icon"><ClipboardList size={18} /></span>
+                <span><b>Assign &amp; track complaints</b><small>Route open complaints to contractors</small></span>
+                <ChevronRight size={17} />
+              </Link>
+              <Link to="/app/analytics" className="role-quick-card">
+                <span className="quick-link-icon"><BarChart3 size={18} /></span>
+                <span><b>Reports &amp; analytics</b><small>Review hygiene scores and export reports</small></span>
+                <ChevronRight size={17} />
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link to="/app/tasks?status=pending" className="role-quick-card">
+                <span className="quick-link-icon"><ClipboardList size={18} /></span>
+                <span><b>Assign open tasks</b><small>Allocate pending cleaning tasks to your workers</small></span>
+                <ChevronRight size={17} />
+              </Link>
+              <Link to="/app/complaints?status=open" className="role-quick-card">
+                <span className="quick-link-icon"><ClipboardCheck size={18} /></span>
+                <span><b>Review assigned complaints</b><small>Check complaint details and assign workers</small></span>
+                <ChevronRight size={17} />
+              </Link>
+              <Link to="/app/tasks" className="role-quick-card">
+                <span className="quick-link-icon"><Users size={18} /></span>
+                <span><b>Monitor team progress</b><small>View active, completed, and sent-back work</small></span>
+                <ChevronRight size={17} />
+              </Link>
+            </>
+          )}
         </div>
-      </Card>
-      <div className="role-quick-links">
-        <Link to="/app/profile" className="role-quick-card">
-          <span className="quick-link-icon"><UserRound size={18} /></span>
-          <span><b>Update your profile</b><small>Keep your account details current</small></span>
-          <ChevronRight size={17} />
-        </Link>
-        <Link to="/app/security" className="role-quick-card">
-          <span className="quick-link-icon"><Shield size={18} /></span>
-          <span><b>Account security</b><small>Manage your password and sessions</small></span>
-          <ChevronRight size={17} />
-        </Link>
-      </div>
+      ) : (
+        <>
+          <Card className="role-welcome-card">
+            <div className="role-welcome-icon"><Icon size={25} /></div>
+            <div>
+              <span className="panel-eyebrow">YOUR ACCOUNT</span>
+              <h2>{user.fullName}</h2>
+              <p>{user.email}</p>
+              <span className="role-account-note"><Check size={14} /> Your {details.label.toLowerCase()} account is active and verified.</span>
+            </div>
+          </Card>
+          <div className="role-quick-links">
+            <Link to="/app/profile" className="role-quick-card">
+              <span className="quick-link-icon"><UserRound size={18} /></span>
+              <span><b>Update your profile</b><small>Keep your account details current</small></span>
+              <ChevronRight size={17} />
+            </Link>
+            <Link to="/app/security" className="role-quick-card">
+              <span className="quick-link-icon"><Shield size={18} /></span>
+              <span><b>Account security</b><small>Manage your password and sessions</small></span>
+              <ChevronRight size={17} />
+            </Link>
+          </div>
+        </>
+      )}
       {user.role === 'admin' && (
         <Card className="admin-shortcut">
           <div className="admin-shortcut-icon"><Users size={20} /></div>

@@ -12,6 +12,7 @@ import User from '../models/User.js'
 import { recordAuditEvent } from '../utils/auditEvents.js'
 import { extractResourceId } from '../utils/resourceQr.js'
 import { syncComplaintFromCleaningTask } from './complaintWorkflow.js'
+import { calculateStaffScore } from './hygieneAnalytics.js'
 import { supervisorCanAccessResource, supervisorResourceIds } from '../utils/supervisorResourceScope.js'
 import {
   cleaningUploadsDirectory,
@@ -639,13 +640,25 @@ export async function getTaskDashboard(user) {
     const workerPerformance = workers.map((worker) => {
       const tasks = taskStats.get(worker._id.toString())
       const hygiene = hygieneStats.get(worker._id.toString())
+      const total = tasks?.total ?? 0
+      const completed = tasks?.completed ?? 0
+      const rejections = reCleanStats.get(worker._id.toString()) ?? 0
+      const onTimeRate = total > 0 ? (completed / total) * 100 : null
+      const firstTimeRate = (completed + rejections) > 0 ? (completed / (completed + rejections)) * 100 : null
+      const avgRating = hygiene?.average == null ? null : Math.round(hygiene.average * 10) / 10
+      const staffScore = calculateStaffScore({
+        onTimeRate,
+        firstTimeApprovalRate: firstTimeRate,
+        averageRating: avgRating,
+      })
       return {
         ...worker,
-        taskCount: tasks?.total ?? 0,
-        completedTasks: tasks?.completed ?? 0,
-        averageHygieneScore: hygiene?.average == null ? null : Math.round(hygiene.average * 10) / 10,
+        taskCount: total,
+        completedTasks: completed,
+        averageHygieneScore: avgRating,
         verifiedCleanings: hygiene?.verified ?? 0,
-        rejectionsAndRecleans: reCleanStats.get(worker._id.toString())?.count ?? 0,
+        rejectionsAndRecleans: rejections,
+        staffScore,
       }
     })
     return {
@@ -704,14 +717,26 @@ export async function getTaskDashboard(user) {
   const team = workers.map((worker) => {
     const tasks = taskStats.get(worker._id.toString())
     const hygiene = hygieneStats.get(worker._id.toString())
+    const total = tasks?.total ?? 0
+    const completed = tasks?.completed ?? 0
+    const reCleans = reCleanStats.get(worker._id.toString()) ?? 0
+    const onTimeRate = total > 0 ? (completed / total) * 100 : null
+    const firstTimeRate = (completed + reCleans) > 0 ? (completed / (completed + reCleans)) * 100 : null
+    const avgRating = hygiene?.average == null ? null : Math.round(hygiene.average * 10) / 10
+    const staffScore = calculateStaffScore({
+      onTimeRate,
+      firstTimeApprovalRate: firstTimeRate,
+      averageRating: avgRating,
+    })
     return {
       ...worker,
-      taskCount: tasks?.total ?? 0,
-      completedTasks: tasks?.completed ?? 0,
+      taskCount: total,
+      completedTasks: completed,
       activeTasks: tasks?.active ?? 0,
-      averageHygieneScore: hygiene?.average == null ? null : Math.round(hygiene.average * 10) / 10,
+      averageHygieneScore: avgRating,
       verifiedCleanings: hygiene?.verified ?? 0,
-      reCleanRequests: reCleanStats.get(worker._id.toString()) ?? 0,
+      reCleanRequests: reCleans,
+      staffScore,
     }
   })
   const verifiedPerformance = await CleaningRecord.aggregate([
