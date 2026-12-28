@@ -24,8 +24,11 @@ import {
 import { Link } from 'react-router-dom'
 import Button from '../components/ui/Button.jsx'
 import Card from '../components/ui/Card.jsx'
+import CountUp from '../components/ui/CountUp.jsx'
+import PageHeaderBand from '../components/ui/PageHeaderBand.jsx'
 import { api, getApiError } from '../lib/api.js'
 import TaskOverview from '../components/tasks/TaskOverview.jsx'
+import CampusHeatmap from '../components/analytics/CampusHeatmap.jsx'
 
 const metricDefinitions = [
   { key: 'totalResources', label: 'Campus resources', icon: Building2, tone: 'green', href: '/app/resources' },
@@ -55,16 +58,16 @@ function activityVerb(action) {
   return verbs[action] || 'made an account update'
 }
 
-function MetricTile({ metric, value }) {
+function MetricTile({ metric, value, hero = false }) {
   const Icon = metric.icon
   const content = (
-    <Card className={`metric-card metric-${metric.tone} admin-metric-card`}>
+    <Card className={`metric-card metric-${metric.tone} admin-metric-card card-fade-up ${hero ? 'stat-card-hero' : ''}`}>
       <div className="metric-top">
-        <span className={`metric-icon metric-icon-${metric.tone}`}><Icon size={18} /></span>
-        {metric.href && <ArrowUpRight className="metric-link-icon" size={15} />}
+        <span className={`metric-icon metric-icon-${metric.tone} ${hero ? 'metric-icon-hero' : ''}`}><Icon size={18} /></span>
+        {metric.href && <ArrowUpRight className="metric-link-icon" size={16} />}
       </div>
       <p className="metric-label">{metric.label}</p>
-      <div className="metric-bottom"><strong>{value == null ? '—' : `${value}${metric.suffix || ''}`}</strong></div>
+      <div className="metric-bottom"><strong><CountUp value={value} suffix={metric.suffix || ''} /></strong></div>
     </Card>
   )
 
@@ -112,14 +115,17 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="admin-dashboard">
-      <div className="dashboard-welcome">
-        <div><span className="section-kicker">CAMPUS OVERVIEW</span><h1>Your campus, at a glance.</h1><p>Live operations and hygiene indicators from the campus database.</p></div>
-        <Button variant="outline" size="sm" onClick={refreshDashboard} disabled={loading}><ArrowUpRight size={14} /> Refresh</Button>
-      </div>
+      <PageHeaderBand
+        kicker="Campus overview"
+        title="Your campus, at a glance."
+        description="Live operations and hygiene indicators from the campus database."
+        action={<Button variant="outline" className="phb-cta-light" onClick={refreshDashboard} disabled={loading}><ArrowUpRight size={15} /> Refresh</Button>}
+      />
       {error && <div className="auth-error" role="alert">{error}</div>}
       <div className="admin-metrics-grid">
-        {metricDefinitions.map((metric) => <MetricTile key={metric.key} metric={metric} value={dashboard.metrics[metric.key]} />)}
+        {metricDefinitions.map((metric, index) => <MetricTile key={metric.key} metric={metric} value={dashboard.metrics[metric.key]} hero={index === 0} />)}
       </div>
+      <CampusHeatmap />
       <div className="admin-dashboard-panels">
         <Card className="admin-chart-card">
           <div className="panel-heading">

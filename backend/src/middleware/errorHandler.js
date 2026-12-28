@@ -22,8 +22,19 @@ export function errorHandler(error, req, res, next) {
     console.error(error)
   }
 
+  const code = statusCode >= 500
+    ? 'SERVER_ERROR'
+    : error.name === 'MulterError' && error.code === 'LIMIT_FILE_SIZE'
+      ? 'UPLOAD_TOO_LARGE'
+      : error.name === 'MulterError' && error.code === 'LIMIT_FILE_COUNT'
+        ? 'UPLOAD_TOO_MANY'
+        : error.code === 11000
+          ? 'DUPLICATE_ENTRY'
+          : error.errorCode || 'REQUEST_FAILED'
+
   res.status(statusCode).json({
     status: 'error',
+    code,
     message: statusCode >= 500
       ? 'An unexpected server error occurred.'
       : error.name === 'MulterError' && error.code === 'LIMIT_FILE_SIZE'

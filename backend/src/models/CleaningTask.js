@@ -4,6 +4,7 @@ const cleaningTaskSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 160 },
     resource: { type: mongoose.Schema.Types.ObjectId, ref: 'CampusResource', required: true },
+    complaint: { type: mongoose.Schema.Types.ObjectId, ref: 'Complaint' },
     schedule: { type: mongoose.Schema.Types.ObjectId, ref: 'CleaningSchedule' },
     occurrenceAt: { type: Date },
     assignedContractor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -38,5 +39,6 @@ cleaningTaskSchema.index(
   { unique: true, partialFilterExpression: { schedule: { $exists: true }, occurrenceAt: { $exists: true } } },
 )
 cleaningTaskSchema.index({ assignedContractor: 1, status: 1, scheduledAt: 1 })
+cleaningTaskSchema.index({ complaint: 1 }, { unique: true, partialFilterExpression: { complaint: { $exists: true } } })
 
 export default mongoose.model('CleaningTask', cleaningTaskSchema)

@@ -32,10 +32,11 @@ const workerEmail = `worker-${emailSuffix}@auth-test.invalid`
 const contractorEmail = `contractor-${emailSuffix}@auth-test.invalid`
 const studentEmail = `student-${emailSuffix}@auth-test.invalid`
 const facultyEmail = `faculty-${emailSuffix}@auth-test.invalid`
+const rateLimitLoginEmail = `rate-limit-login-${emailSuffix}@auth-test.invalid`
 const importedStaffEmail = `json-import-${emailSuffix}@auth-test.invalid`
 const unassignedSupervisorEmail = `unassigned-supervisor-${emailSuffix}@auth-test.invalid`
 const demoPassword = 'TestCampusPassword@2026'
-const testEmails = [adminEmail, workerEmail, contractorEmail, studentEmail, facultyEmail, importedStaffEmail, unassignedSupervisorEmail, `managed-worker-${emailSuffix}@auth-test.invalid`, `managed-worker-two-${emailSuffix}@auth-test.invalid`, `managed-contractor-${emailSuffix}@auth-test.invalid`, `managed-contractor-two-${emailSuffix}@auth-test.invalid`, `managed-supervisor-${emailSuffix}@auth-test.invalid`]
+const testEmails = [adminEmail, workerEmail, contractorEmail, studentEmail, facultyEmail, rateLimitLoginEmail, importedStaffEmail, unassignedSupervisorEmail, `managed-worker-${emailSuffix}@auth-test.invalid`, `managed-worker-two-${emailSuffix}@auth-test.invalid`, `managed-contractor-${emailSuffix}@auth-test.invalid`, `managed-contractor-two-${emailSuffix}@auth-test.invalid`, `managed-supervisor-${emailSuffix}@auth-test.invalid`]
 const importFileName = `phase9-import-${emailSuffix}.json`
 const staffImportHistoryIds = []
 const resourceIds = []
@@ -93,14 +94,14 @@ function cleaningEvidenceForm({ checklist = {
   surfacesSanitized: true,
   wasteDisposed: true,
   suppliesChecked: true,
-}, imageBytes = [0xff, 0xd8, 0xff, 0xd9] } = {}) {
+}, imageBytes = [0xff, 0xd8, 0xff, 0xd9], includeBefore = true, includeAfter = true } = {}) {
   const formData = new FormData()
   formData.append('checklist', JSON.stringify(checklist))
   formData.append('hygieneScore', '88')
   formData.append('remarks', 'Cleaning completed; supplies checked.')
   const image = new Blob([new Uint8Array(imageBytes)], { type: 'image/jpeg' })
-  formData.append('beforePhotos', image, 'before.jpg')
-  formData.append('afterPhotos', image, 'after.jpg')
+  if (includeBefore) formData.append('beforePhotos', image, 'before.jpg')
+  if (includeAfter) formData.append('afterPhotos', image, 'after.jpg')
   return formData
 }
 
@@ -119,6 +120,7 @@ before(async () => {
     { fullName: 'Test Administrator', email: adminEmail, passwordHash, role: 'admin', status: 'active' },
     { fullName: 'Test Student', email: studentEmail, passwordHash, role: 'student', status: 'active' },
     { fullName: 'Test Faculty', email: facultyEmail, passwordHash, role: 'faculty', status: 'active' },
+    { fullName: 'Rate Limit Test User', email: rateLimitLoginEmail, passwordHash, role: 'student', status: 'active' },
   ])
 
   server = createApp({ clientOrigin: origin }).listen(0, '127.0.0.1')
@@ -337,7 +339,7 @@ test('admin manages resource hierarchy, QR codes, staff assignments, performance
 
   const qr = await request(`/admin/resources/${classroom._id}/qr`, { cookie: adminCookie })
   assert.equal(qr.status, 200)
-  assert.equal(qr.data.qrValue, `ISWACHH:${classroom.resourceId}`)
+  assert.equal(qr.data.qrValue, `${origin}/r/${classroom.resourceId}`)
   assert.match(qr.data.qrDataUrl, /^data:image\/png;base64,/)
 
   const updated = await request(`/admin/resources/${classroom._id}`, {
@@ -776,14 +778,21 @@ test('admin manages resource hierarchy, QR codes, staff assignments, performance
 })
 
 test('student and faculty complaints support QR submission, private evidence, tracking, duplicate linking, ratings, reopening, and escalation', async () => {
-  const [admin, supervisor, faculty] = await Promise.all([
+  const [admin, supervisor, faculty, contractor, worker, secondWorker, secondContractor] = await Promise.all([
     User.findOne({ email: adminEmail }).select('_id'),
     User.findOne({ email: `managed-supervisor-${emailSuffix}@auth-test.invalid` }).select('_id'),
     User.findOne({ email: facultyEmail }).select('_id'),
+    User.findOne({ email: `managed-contractor-${emailSuffix}@auth-test.invalid` }).select('_id'),
+    User.findOne({ email: `managed-worker-${emailSuffix}@auth-test.invalid` }).select('_id'),
+    User.findOne({ email: `managed-worker-two-${emailSuffix}@auth-test.invalid` }).select('_id'),
+    User.findOne({ email: `managed-contractor-two-${emailSuffix}@auth-test.invalid` }).select('_id'),
   ])
   const adminCookie = await createSessionCookie(admin._id)
   const supervisorCookie = await createSessionCookie(supervisor._id)
   const facultyCookie = await createSessionCookie(faculty._id)
+  const contractorCookie = await createSessionCookie(contractor._id)
+  const workerCookie = await createSessionCookie(worker._id)
+  const unrelatedContractorCookie = await createSessionCookie(secondContractor._id)
 
   const createResource = async (body) => {
     const response = await request('/admin/resources', { method: 'POST', cookie: adminCookie, body })
@@ -795,12 +804,28 @@ test('student and faculty complaints support QR submission, private evidence, tr
   const floor = (await createResource({ name: 'Complaint Test Floor', type: 'floor', parentId: block._id })).data.resource
   const classroom = (await createResource({ name: 'Complaint Test Classroom', type: 'classroom', parentId: floor._id })).data.resource
   await User.updateOne({ _id: supervisor._id }, { $addToSet: { assignedAreas: floor._id } })
+  await Promise.all([
+    User.updateOne({ _id: contractor._id }, { $addToSet: { assignedAreas: floor._id } }),
+    User.updateOne({ _id: secondContractor._id }, { $addToSet: { assignedAreas: floor._id } }),
+  ])
   assert.ok(classroom?._id)
 
   const qrValue = `ISWACHH:${classroom.resourceId}`
+  const qrUrl = `${origin}/r/${classroom.resourceId}`
+  const resolvedQr = await request(`/complaints/resources/resolve?qrValue=${encodeURIComponent(qrUrl)}`, { cookie: studentSessionCookie })
+  assert.equal(resolvedQr.status, 200)
+  assert.equal(resolvedQr.data.resource._id, classroom._id)
+  assert.equal(resolvedQr.data.resource.location.building, 'Complaint Test Building')
+  assert.equal(resolvedQr.data.resource.location.block, 'Complaint Test Block')
+  assert.equal(resolvedQr.data.resource.location.floor, 'Complaint Test Floor')
+  assert.equal(resolvedQr.data.resource.location.room, 'Complaint Test Classroom')
+  assert.equal('lastCleanedAt' in resolvedQr.data.resource, true)
+  const dropdownResources = await request('/complaints/resources', { cookie: studentSessionCookie })
+  assert.equal(dropdownResources.status, 200)
+  assert.ok(dropdownResources.data.resources.some((item) => item._id === classroom._id))
   assert.equal((await request(`/complaints/resources/resolve?qrValue=${encodeURIComponent(qrValue)}`, { cookie: studentSessionCookie })).data.resource._id, classroom._id)
   assert.equal((await request('/complaints/resources/resolve?qrValue=ISWACHH:NOT-A-RESOURCE', { cookie: studentSessionCookie })).status, 404)
-  assert.equal((await request('/complaints', { cookie: await createSessionCookie((await User.findOne({ email: `managed-worker-${emailSuffix}@auth-test.invalid` }).select('_id'))._id) })).status, 403)
+  assert.equal((await request('/complaints', { cookie: workerCookie })).status, 200)
 
   const student = await User.findOne({ email: studentEmail }).select('_id')
   const dueAt = new Date(Date.now() + 24 * 60 * 60 * 1000)
@@ -880,14 +905,6 @@ test('student and faculty complaints support QR submission, private evidence, tr
   assert.equal((await requestRaw(`/complaints/${complaintId}/photos/${photoFilename}`, facultyCookie)).status, 404)
   assert.equal((await request(`/complaints/${complaintId}`, { cookie: facultyCookie })).status, 404)
 
-  const assigned = await request(`/complaints/${complaintId}/assign`, {
-    method: 'PATCH',
-    cookie: supervisorCookie,
-    body: { responsibleTeam: 'Campus plumbing team' },
-  })
-  assert.equal(assigned.status, 200, JSON.stringify(assigned.data))
-  assert.equal(assigned.data.complaint.status, 'assigned')
-  assert.equal(assigned.data.complaint.responsibleTeam, 'Campus plumbing team')
   const linked = await request(`/complaints/${complaintId}/link`, {
     method: 'PATCH',
     cookie: supervisorCookie,
@@ -901,65 +918,61 @@ test('student and faculty complaints support QR submission, private evidence, tr
     body: { targetComplaintId: duplicates[1]._id.toString() },
   })).status, 409)
 
+  const candidates = await request(`/complaints/endorsement-candidates?resourceId=${encodeURIComponent(classroom.resourceId)}&category=water-leakage`, { cookie: facultyCookie })
+  assert.equal(candidates.status, 200)
+  assert.ok(candidates.data.complaints.some((item) => item._id === duplicates[0]._id.toString()))
+  const endorsement = await request(`/complaints/${duplicates[0]._id}/endorse`, { method: 'POST', cookie: facultyCookie })
+  assert.equal(endorsement.status, 200)
+  assert.equal(endorsement.data.endorsementCount, 1)
+  assert.equal((await request(`/complaints/${duplicates[0]._id}/endorse`, { method: 'POST', cookie: facultyCookie })).status, 409)
+  assert.equal((await request(`/complaints/${duplicates[0]._id}`, { cookie: facultyCookie })).status, 404)
+  assert.equal((await request(`/complaints/${duplicates[0]._id}`, { cookie: unrelatedContractorCookie })).status, 404)
+
   assert.equal((await request(`/complaints/${complaintId}/status`, {
     method: 'PATCH',
     cookie: supervisorCookie,
     body: { status: 'in-progress' },
   })).status, 409)
-  const targetAssignment = await request(`/complaints/${duplicates[0]._id}/assign`, {
-    method: 'PATCH',
-    cookie: supervisorCookie,
-    body: { responsibleTeam: 'Campus plumbing team' },
-  })
-  assert.equal(targetAssignment.status, 200)
-  assert.equal(targetAssignment.data.complaint.status, 'assigned')
   assert.equal((await request(`/complaints/${duplicates[0]._id}/status`, {
     method: 'PATCH',
     cookie: supervisorCookie,
     body: { status: 'resolved' },
   })).status, 409)
-  assert.equal((await request(`/complaints/${duplicates[0]._id}/status`, {
+  const targetAssignment = await request(`/complaints/${duplicates[0]._id}/assign`, {
     method: 'PATCH',
     cookie: supervisorCookie,
-    body: { status: 'in-progress', message: 'A facilities team member has started checking the sink.' },
-  })).status, 200)
+    body: { responsibleTeam: 'Campus plumbing team', contractorId: contractor._id.toString() },
+  })
+  assert.equal(targetAssignment.status, 200, JSON.stringify(targetAssignment.data))
+  assert.equal(targetAssignment.data.complaint.status, 'assigned')
+  assert.equal(targetAssignment.data.complaint.linkedTask.assignedContractor._id, contractor._id.toString())
+  assert.equal((await request(`/complaints/${duplicates[0]._id}`, { cookie: contractorCookie })).status, 200)
+  assert.equal((await request(`/complaints/${duplicates[0]._id}`, { cookie: workerCookie })).status, 404)
   assert.equal((await request(`/complaints/${duplicates[0]._id}/updates`, {
     method: 'POST',
     cookie: supervisorCookie,
-    body: { message: 'The water supply has been isolated for repair.' },
+    body: { message: 'A facilities team member has started checking the sink.' },
   })).status, 200)
-  assert.equal((await request(`/complaints/${duplicates[0]._id}/status`, {
-    method: 'PATCH',
-    cookie: supervisorCookie,
-    body: { status: 'resolved', message: 'The leaking valve was repaired and the floor dried.' },
-  })).data.complaint.status, 'resolved')
-  assert.equal((await Complaint.findById(complaintId).select('status').lean()).status, 'resolved')
+  assert.equal((await request(`/complaints/${duplicates[0]._id}/updates`, {
+    method: 'POST',
+    cookie: studentSessionCookie,
+    body: { message: 'I want to change the supervisor decision.' },
+  })).status, 403)
+  assert.equal((await request(`/complaints/${duplicates[0]._id}/confirm`, {
+    method: 'POST',
+    cookie: studentSessionCookie,
+    body: { cleanlinessRating: 5 },
+  })).status, 409)
+  assert.equal((await request(`/complaints/${duplicates[0]._id}/reopen`, {
+    method: 'POST',
+    cookie: studentSessionCookie,
+    body: { reason: 'The issue is still present in the classroom.' },
+  })).status, 409)
 
-  assert.equal((await request(`/complaints/${complaintId}/confirm`, {
-    method: 'POST',
-    cookie: studentSessionCookie,
-    body: { cleanlinessRating: 0 },
-  })).status, 400)
-  const closed = await request(`/complaints/${complaintId}/confirm`, {
-    method: 'POST',
-    cookie: studentSessionCookie,
-    body: { cleanlinessRating: 5, ratingComment: 'The area is clean and dry.' },
-  })
-  assert.equal(closed.status, 200)
-  assert.equal(closed.data.complaint.status, 'closed')
-  assert.equal(closed.data.complaint.cleanlinessRating, 5)
-  const reopened = await request(`/complaints/${complaintId}/reopen`, {
-    method: 'POST',
-    cookie: studentSessionCookie,
-    body: { reason: 'Water is leaking again after the repair.' },
-  })
-  assert.equal(reopened.status, 200)
-  assert.equal(reopened.data.complaint.status, 'open')
   const complaintAudit = await request(`/complaints/${complaintId}/audit`, { cookie: supervisorCookie })
   assert.equal(complaintAudit.status, 200)
   assert.ok(complaintAudit.data.events.some((event) => event.action === 'complaint-submitted'))
-  assert.ok(complaintAudit.data.events.some((event) => event.action === 'complaint-assigned'))
-  assert.ok(complaintAudit.data.events.some((event) => event.action === 'complaint-reopened'))
+  assert.ok(complaintAudit.data.events.some((event) => event.action === 'complaint-linked'))
   assert.equal((await request(`/complaints/${complaintId}/audit`, { method: 'DELETE', cookie: supervisorCookie })).status, 404)
 
   const policy = await request('/complaints/policy', {
@@ -1001,6 +1014,263 @@ test('student and faculty complaints support QR submission, private evidence, tr
   assert.equal(supervisorNotifications.status, 200)
   assert.ok(supervisorNotifications.data.notifications.some((notification) => notification.type === 'overdue'))
   assert.ok((await request('/complaints', { cookie: adminCookie })).data.complaints.length >= 3)
+})
+
+test('complaint cleaning tasks enforce assignment, QR, after-photo approval, reporter feedback, and private role scope', async () => {
+  const [admin, supervisor, contractor, worker, secondWorker, secondContractor, faculty] = await Promise.all([
+    User.findOne({ email: adminEmail }).select('_id'),
+    User.findOne({ email: `managed-supervisor-${emailSuffix}@auth-test.invalid` }).select('_id'),
+    User.findOne({ email: `managed-contractor-${emailSuffix}@auth-test.invalid` }).select('_id'),
+    User.findOne({ email: `managed-worker-${emailSuffix}@auth-test.invalid` }).select('_id'),
+    User.findOne({ email: `managed-worker-two-${emailSuffix}@auth-test.invalid` }).select('_id'),
+    User.findOne({ email: `managed-contractor-two-${emailSuffix}@auth-test.invalid` }).select('_id'),
+    User.findOne({ email: facultyEmail }).select('_id'),
+  ])
+  const adminCookie = await createSessionCookie(admin._id)
+  const supervisorCookie = await createSessionCookie(supervisor._id)
+  const contractorCookie = await createSessionCookie(contractor._id)
+  const workerCookie = await createSessionCookie(worker._id)
+  const secondWorkerCookie = await createSessionCookie(secondWorker._id)
+  const unrelatedContractorCookie = await createSessionCookie(secondContractor._id)
+  const facultyCookie = await createSessionCookie(faculty._id)
+
+  const createResource = async (body) => {
+    const response = await request('/admin/resources', { method: 'POST', cookie: adminCookie, body })
+    assert.equal(response.status, 201, JSON.stringify(response.data))
+    resourceIds.push(response.data.resource._id)
+    return response.data.resource
+  }
+  const building = await createResource({ name: 'Complaint Workflow Building', type: 'building' })
+  const block = await createResource({ name: 'Complaint Workflow Block', type: 'block', parentId: building._id })
+  const floor = await createResource({ name: 'Complaint Workflow Floor', type: 'floor', parentId: block._id })
+  const restroom = await createResource({ name: 'Complaint Workflow Restroom', type: 'washroom', parentId: floor._id })
+  const qrValue = `ISWACHH:${restroom.resourceId}`
+  await Promise.all([
+    User.updateOne({ _id: supervisor._id }, { $addToSet: { assignedAreas: floor._id } }),
+    User.updateOne({ _id: contractor._id }, { $addToSet: { assignedAreas: floor._id } }),
+  ])
+
+  const reportForm = new FormData()
+  reportForm.append('qrValue', qrValue)
+  reportForm.append('category', 'dirty-washroom')
+  reportForm.append('description', 'The restroom floor is wet and the wash basin needs cleaning.')
+  reportForm.append('photos', new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), 'before.jpg')
+  const reported = await request('/complaints', { method: 'POST', cookie: studentSessionCookie, formData: reportForm })
+  assert.equal(reported.status, 201)
+  const complaintId = reported.data.complaint._id
+  const beforeFilename = reported.data.complaint.photos[0].filename
+  assert.equal((await request(`/complaints/${complaintId}`, { cookie: facultyCookie })).status, 404)
+  assert.equal((await request(`/complaints/${complaintId}`, { cookie: contractorCookie })).status, 404)
+
+  const assigned = await request(`/complaints/${complaintId}/assign`, {
+    method: 'PATCH',
+    cookie: supervisorCookie,
+    body: { contractorId: contractor._id.toString() },
+  })
+  assert.equal(assigned.status, 200, JSON.stringify(assigned.data))
+  const taskId = assigned.data.complaint.linkedTask._id
+  assert.ok(taskId)
+  assert.equal((await request(`/complaints/${complaintId}/status`, {
+    method: 'PATCH',
+    cookie: supervisorCookie,
+    body: { status: 'resolved' },
+  })).status, 409)
+  assert.equal((await request(`/complaints/${complaintId}/photos/${beforeFilename}`, { cookie: unrelatedContractorCookie })).status, 404)
+  assert.equal((await requestRaw(`/complaints/${complaintId}/photos/${beforeFilename}`, contractorCookie)).status, 200)
+  assert.equal((await request(`/complaints/${complaintId}`, { cookie: unrelatedContractorCookie })).status, 404)
+
+  const assignedWorker = await request(`/tasks/${taskId}/assign-worker`, {
+    method: 'PATCH',
+    cookie: contractorCookie,
+    body: { workerId: worker._id.toString() },
+  })
+  assert.equal(assignedWorker.status, 200)
+  const workerComplaint = await request(`/complaints/${complaintId}`, { cookie: workerCookie })
+  assert.equal(workerComplaint.status, 200)
+  const workerTasks = await request('/tasks', { cookie: workerCookie })
+  const complaintTask = workerTasks.data.tasks.find((task) => task.id === taskId)
+  assert.equal(complaintTask.complaint.title, reported.data.complaint.title)
+  assert.match(complaintTask.complaint.description, /wash basin/)
+  assert.equal(complaintTask.complaint.photos.length, 1)
+  assert.equal((await request(`/complaints/${complaintId}`, { cookie: secondWorkerCookie })).status, 404)
+  assert.equal((await request('/tasks', { cookie: unrelatedContractorCookie })).data.tasks.some((task) => task.id === taskId), false)
+  assert.equal((await request(`/tasks/${taskId}/start`, { method: 'POST', cookie: workerCookie })).status, 409)
+  assert.equal((await request(`/tasks/${taskId}/verify`, {
+    method: 'PATCH',
+    cookie: studentSessionCookie,
+    body: { action: 'approve' },
+  })).status, 403)
+
+  async function startTask(taskWorkerCookie) {
+    assert.equal((await request(`/tasks/${taskId}/verify-resource`, {
+      method: 'POST',
+      cookie: taskWorkerCookie,
+      body: { qrValue: 'ISWACHH:WRONG-RESOURCE' },
+    })).status, 400)
+    assert.equal((await request(`/tasks/${taskId}/verify-resource`, {
+      method: 'POST',
+      cookie: taskWorkerCookie,
+      body: { qrValue },
+    })).status, 200)
+    assert.equal((await request(`/tasks/${taskId}/start`, { method: 'POST', cookie: taskWorkerCookie })).status, 200)
+  }
+  async function submitAfterOnly(taskWorkerCookie) {
+    const noAfter = await request(`/tasks/${taskId}/submit`, {
+      method: 'POST',
+      cookie: taskWorkerCookie,
+      formData: cleaningEvidenceForm({ includeBefore: false, includeAfter: false }),
+    })
+    assert.equal(noAfter.status, 400)
+    return request(`/tasks/${taskId}/submit`, {
+      method: 'POST',
+      cookie: taskWorkerCookie,
+      formData: cleaningEvidenceForm({ includeBefore: false }),
+    })
+  }
+  async function submitAndReject(taskWorkerCookie, reason) {
+    await startTask(taskWorkerCookie)
+    const submitted = await submitAfterOnly(taskWorkerCookie)
+    assert.equal(submitted.status, 201, JSON.stringify(submitted.data))
+    assert.equal(submitted.data.submission.beforePhotos.length, 0)
+    assert.equal(submitted.data.submission.afterPhotos.length, 1)
+    const rejected = await request(`/tasks/${taskId}/verify`, {
+      method: 'PATCH',
+      cookie: supervisorCookie,
+      body: { action: 'reject', reason },
+    })
+    assert.equal(rejected.status, 200, JSON.stringify(rejected.data))
+  }
+
+  await submitAndReject(workerCookie, 'The basin area still needs attention.')
+  let complaint = await Complaint.findById(complaintId).select('status rejectionCount').lean()
+  assert.equal(complaint.status, 'assigned')
+  assert.equal(complaint.rejectionCount, 1)
+
+  assert.equal((await request(`/tasks/${taskId}/assign-worker`, {
+    method: 'PATCH',
+    cookie: contractorCookie,
+    body: { workerId: secondWorker._id.toString() },
+  })).status, 200)
+  await submitAndReject(secondWorkerCookie, 'The floor remains wet after cleaning.')
+  complaint = await Complaint.findById(complaintId).select('status rejectionCount qualityEscalatedAt').lean()
+  assert.equal(complaint.status, 'assigned')
+  assert.equal(complaint.rejectionCount, 2)
+  assert.ok(complaint.qualityEscalatedAt)
+
+  assert.equal((await request(`/tasks/${taskId}/assign-worker`, {
+    method: 'PATCH',
+    cookie: contractorCookie,
+    body: { workerId: worker._id.toString() },
+  })).status, 200)
+  await startTask(workerCookie)
+  const approvedSubmission = await submitAfterOnly(workerCookie)
+  assert.equal(approvedSubmission.status, 201)
+  assert.equal(approvedSubmission.data.submission.beforePhotos.length, 0)
+  const approved = await request(`/tasks/${taskId}/verify`, {
+    method: 'PATCH',
+    cookie: supervisorCookie,
+    body: { action: 'approve' },
+  })
+  assert.equal(approved.status, 200, JSON.stringify(approved.data))
+  complaint = await Complaint.findById(complaintId).select('status rejectionCount').lean()
+  assert.equal(complaint.status, 'resolved')
+
+  const reporterView = await request(`/complaints/${complaintId}`, { cookie: studentSessionCookie })
+  assert.equal(reporterView.status, 200)
+  assert.equal(reporterView.data.complaint.photos.length, 1)
+  const verifiedPhotos = reporterView.data.complaint.linkedTask.latestSubmission.afterPhotos
+  assert.equal(verifiedPhotos.length, 1)
+  const afterPhotoPath = verifiedPhotos[0].path
+  assert.equal((await requestRaw(afterPhotoPath, studentSessionCookie)).status, 200)
+  assert.equal((await requestRaw(afterPhotoPath, facultyCookie)).status, 404)
+  assert.equal((await requestRaw(afterPhotoPath, secondWorkerCookie)).status, 404)
+
+  const closed = await request(`/complaints/${complaintId}/confirm`, {
+    method: 'POST',
+    cookie: studentSessionCookie,
+    body: { cleanlinessRating: 5, ratingComment: 'The restroom is clean now.' },
+  })
+  assert.equal(closed.status, 200)
+  assert.equal(closed.data.complaint.status, 'closed')
+  const reopened = await request(`/complaints/${complaintId}/reopen`, {
+    method: 'POST',
+    cookie: studentSessionCookie,
+    body: { reason: 'The restroom needs another cleaning pass.' },
+  })
+  assert.equal(reopened.status, 200)
+  assert.equal(reopened.data.complaint.status, 'open')
+  assert.equal((await CleaningTask.findById(taskId).select('status assignedWorker latestSubmission').lean()).status, 'pending')
+
+  const reassigned = await request(`/complaints/${complaintId}/assign`, {
+    method: 'PATCH',
+    cookie: supervisorCookie,
+    body: { contractorId: contractor._id.toString() },
+  })
+  assert.equal(reassigned.status, 200)
+  assert.equal((await request(`/tasks/${taskId}/assign-worker`, {
+    method: 'PATCH',
+    cookie: contractorCookie,
+    body: { workerId: secondWorker._id.toString() },
+  })).status, 200)
+  await startTask(secondWorkerCookie)
+  assert.equal((await submitAfterOnly(secondWorkerCookie)).status, 201)
+  assert.equal((await request(`/tasks/${taskId}/verify`, {
+    method: 'PATCH',
+    cookie: supervisorCookie,
+    body: { action: 'approve' },
+  })).status, 200)
+  const reopenedAgain = await request(`/complaints/${complaintId}/reopen`, {
+    method: 'POST',
+    cookie: studentSessionCookie,
+    body: { reason: 'The cleaning result did not last.' },
+  })
+  assert.equal(reopenedAgain.status, 200)
+  assert.equal(reopenedAgain.data.complaint.reopenCount, 2)
+  assert.ok(reopenedAgain.data.complaint.qualityEscalatedAt)
+  assert.equal((await request('/complaints/notifications', { cookie: await createSessionCookie(admin._id) })).data.notifications.some((item) => item.type === 'escalated'), true)
+  assert.equal((await request(`/complaints/${complaintId}`, { cookie: studentSessionCookie })).data.complaint.status, 'open')
+
+  const noPhotoForm = new FormData()
+  noPhotoForm.append('qrValue', qrValue)
+  noPhotoForm.append('category', 'dirty-washroom')
+  noPhotoForm.append('description', 'The restroom has an overflowing bin that needs emptying.')
+  const noPhotoReport = await request('/complaints', { method: 'POST', cookie: studentSessionCookie, formData: noPhotoForm })
+  assert.equal(noPhotoReport.status, 201)
+  const noPhotoComplaintId = noPhotoReport.data.complaint._id
+  assert.equal(noPhotoReport.data.complaint.photos.length, 0)
+  const noPhotoAssigned = await request(`/complaints/${noPhotoComplaintId}/assign`, {
+    method: 'PATCH',
+    cookie: supervisorCookie,
+    body: { contractorId: contractor._id.toString() },
+  })
+  assert.equal(noPhotoAssigned.status, 200)
+  const noPhotoTaskId = noPhotoAssigned.data.complaint.linkedTask._id
+  assert.equal((await request(`/tasks/${noPhotoTaskId}/assign-worker`, {
+    method: 'PATCH',
+    cookie: contractorCookie,
+    body: { workerId: worker._id.toString() },
+  })).status, 200)
+  assert.equal((await request(`/tasks/${noPhotoTaskId}/verify-resource`, {
+    method: 'POST',
+    cookie: workerCookie,
+    body: { qrValue },
+  })).status, 200)
+  assert.equal((await request(`/tasks/${noPhotoTaskId}/start`, { method: 'POST', cookie: workerCookie })).status, 200)
+  const noPhotoSubmission = await request(`/tasks/${noPhotoTaskId}/submit`, {
+    method: 'POST',
+    cookie: workerCookie,
+    formData: cleaningEvidenceForm({ includeBefore: false }),
+  })
+  assert.equal(noPhotoSubmission.status, 201)
+  assert.equal((await request(`/tasks/${noPhotoTaskId}/verify`, {
+    method: 'PATCH',
+    cookie: supervisorCookie,
+    body: { action: 'approve' },
+  })).status, 200)
+  const noPhotoReporterView = await request(`/complaints/${noPhotoComplaintId}`, { cookie: studentSessionCookie })
+  assert.equal(noPhotoReporterView.status, 200)
+  assert.equal(noPhotoReporterView.data.complaint.photos.length, 0)
+  assert.equal(noPhotoReporterView.data.complaint.linkedTask.latestSubmission.afterPhotos.length, 1)
 })
 
 test('analytics use scoped MongoDB records and export PDF and Excel reports', async () => {
@@ -1082,11 +1352,10 @@ test('analytics use scoped MongoDB records and export PDF and Excel reports', as
   assert.ok(hygiene)
   assert.equal(hygiene.averageVerifiedRating, 88)
   assert.ok(hygiene.hygieneScore >= 0 && hygiene.hygieneScore <= 100)
-  const expectedScore = Math.round((
-    40 * hygiene.completedCleaning / hygiene.totalScheduled
-      + 40 * hygiene.averageVerifiedRating / 100
-      + 20 * (1 - Math.min(hygiene.complaintCount / 5, 1))
-  ) * 10) / 10
+  const onTimeScore = 100 * Math.min(hygiene.completedCleaning / hygiene.totalScheduled, 1)
+  const ratingScore = Math.max(0, Math.min(hygiene.averageVerifiedRating, 100))
+  const complaintScore = Math.max(0, 100 - (20 * hygiene.complaintCount))
+  const expectedScore = Math.round(((0.40 * onTimeScore) + (0.30 * ratingScore) + (0.30 * complaintScore)) * 10) / 10
   assert.equal(hygiene.hygieneScore, expectedScore)
   assert.equal(analytics.resourceHygiene.find((item) => item.resourceId === unavailableResource.resourceId).hygieneScore, null)
   assert.ok(analytics.dailyTrend.some((item) => item.scheduled >= 1))
@@ -1226,7 +1495,15 @@ test('admin JSON staff import validates, deduplicates, records privacy-safe hist
   })).status, 403)
 })
 
-test('authentication requests are rate limited after repeated attempts', async () => {
+test('successful logins do not consume the rate limit but repeated failures do', async () => {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const successfulLogin = await request('/auth/login', {
+      method: 'POST',
+      body: { email: rateLimitLoginEmail, password: demoPassword },
+    })
+    assert.equal(successfulLogin.status, 200)
+  }
+
   let blocked
   for (let attempt = 0; attempt < 15; attempt += 1) {
     blocked = await request('/auth/login', {

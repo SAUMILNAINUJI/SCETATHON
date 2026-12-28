@@ -26,7 +26,7 @@ const taskSubmissionSchema = new mongoose.Schema(
       wasteDisposed: { type: Boolean, required: true },
       suppliesChecked: { type: Boolean, required: true },
     },
-    beforePhotos: { type: [photoSchema], required: true, validate: [(photos) => photos.length >= 1 && photos.length <= 2, 'Upload one or two before-cleaning photos.'] },
+    beforePhotos: { type: [photoSchema], default: [], validate: [(photos) => photos.length <= 2, 'Upload no more than two before-cleaning photos.'] },
     afterPhotos: { type: [photoSchema], required: true, validate: [(photos) => photos.length >= 1 && photos.length <= 2, 'Upload one or two after-cleaning photos.'] },
     hygieneScore: { type: Number, min: 0, max: 100 },
     remarks: { type: String, trim: true, maxlength: 500, default: '' },
@@ -44,6 +44,9 @@ const taskSubmissionSchema = new mongoose.Schema(
     rejectedAt: { type: Date },
     verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     verifiedAt: { type: Date },
+    clientRequestId: { type: String, trim: true, maxlength: 120, unique: true, sparse: true },
+    actionAt: { type: Date },
+    uploadedAt: { type: Date },
   },
   { timestamps: true },
 )

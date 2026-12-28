@@ -14,8 +14,10 @@ import {
   Waves,
 } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import Brand from '../components/Brand.jsx'
 import Button from '../components/ui/Button.jsx'
+import LanguageSwitcher from '../components/ui/LanguageSwitcher.jsx'
 
 const principles = [
   {
@@ -36,6 +38,7 @@ const principles = [
 ]
 
 export default function LandingPage({ onLogin, onSignup, onExplore }) {
+  const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
@@ -53,10 +56,11 @@ export default function LandingPage({ onLogin, onSignup, onExplore }) {
             <Menu size={21} />
           </button>
           <nav className={`site-nav ${menuOpen ? 'site-nav-open' : ''}`} aria-label="Main navigation">
-            <a href="#features" onClick={() => setMenuOpen(false)}>Our approach</a>
-            <a href="#impact" onClick={() => setMenuOpen(false)}>Why i-Swachh</a>
-            <button className="nav-login" type="button" onClick={onLogin}>Log in</button>
-            <Button size="sm" onClick={onSignup}>Get started <ArrowRight size={15} /></Button>
+            <a href="#features" onClick={() => setMenuOpen(false)}>{t('landing.ourApproach')}</a>
+            <a href="#impact" onClick={() => setMenuOpen(false)}>{t('landing.why')}</a>
+            <LanguageSwitcher compact />
+            <button className="nav-login" type="button" onClick={onLogin}>{t('landing.login')}</button>
+            <Button size="sm" onClick={onSignup}>{t('landing.getStarted')} <ArrowRight size={15} /></Button>
           </nav>
         </div>
       </header>
@@ -71,18 +75,18 @@ export default function LandingPage({ onLogin, onSignup, onExplore }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.65 }}
           >
-            <span className="eyebrow"><span className="eyebrow-dot" /> A healthier campus, by design</span>
-            <h1>Clean spaces.<br /><span>Clear minds.</span><br />A better campus.</h1>
+            <span className="eyebrow"><span className="eyebrow-dot" /> {t('landing.eyebrow')}</span>
+            <h1>{t('landing.headline')}</h1>
             <p className="hero-description">
-              Meet i-Swachh SCET — a shared vision for a cleaner, healthier, more mindful campus community.
+              {t('landing.description')}
             </p>
             <div className="hero-actions">
-              <Button size="lg" onClick={onExplore}>Explore the demo <ArrowRight size={17} /></Button>
-              <a className="text-link" href="#features">Discover our approach <ArrowDown size={15} /></a>
+              <Button size="lg" onClick={onExplore}>{t('landing.exploreDemo')} <ArrowRight size={17} /></Button>
+              <a className="text-link" href="#features">{t('landing.discoverApproach')} <ArrowDown size={15} /></a>
             </div>
             <div className="hero-note">
               <span className="note-icon"><ShieldCheck size={16} /></span>
-              <span>Thoughtfully designed for the SCET community</span>
+              <span>{t('landing.designedFor')}</span>
             </div>
           </motion.div>
 

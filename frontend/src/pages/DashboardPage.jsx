@@ -1,15 +1,17 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import {
+  ArrowLeft,
   ArrowRight,
   BadgeCheck,
   BarChart3,
   Building2,
   CalendarClock,
+  Camera,
   Check,
   ChevronRight,
-  CircleHelp,
   ClipboardCheck,
   Flame,
+  Home,
   KeyRound,
   Leaf,
   LogOut,
@@ -28,21 +30,30 @@ import Brand from '../components/Brand.jsx'
 import Badge from '../components/ui/Badge.jsx'
 import Button from '../components/ui/Button.jsx'
 import Card from '../components/ui/Card.jsx'
+import PageHeaderBand from '../components/ui/PageHeaderBand.jsx'
 import SelectField from '../components/ui/SelectField.jsx'
 import TextField from '../components/ui/TextField.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { api, getApiError } from '../lib/api.js'
+import {
+  COMPLAINT_CATEGORY_ITEMS,
+  COMPLAINT_STATUS_NAMES,
+  COMPLAINT_STATUS_STEPS,
+} from '../lib/complaintCategories.js'
 import AdminResourcesPage from './AdminResourcesPage.jsx'
 import AdminStaffPage from './AdminStaffPage.jsx'
 import AdminSchedulesPage from './AdminSchedulesPage.jsx'
 import TaskOverview from '../components/tasks/TaskOverview.jsx'
 import ComplaintOverview from '../components/complaints/ComplaintOverview.jsx'
+import QuickAccessBar from '../components/layout/QuickAccessBar.jsx'
+import OfflineBanner from '../components/layout/OfflineBanner.jsx'
 
 const CleaningTasksPage = lazy(() => import('./CleaningTasksPage.jsx'))
 const ComplaintsPage = lazy(() => import('./ComplaintsPage.jsx'))
 const AnalyticsPage = lazy(() => import('./AnalyticsPage.jsx'))
 const SmartToolsPage = lazy(() => import('./SmartToolsPage.jsx'))
 const AdminDashboardPage = lazy(() => import('./AdminDashboardPage.jsx'))
+const WorkerTasksView = lazy(() => import('../components/tasks/WorkerTasksView.jsx'))
 
 const roleDetails = {
   admin: {
@@ -126,7 +137,7 @@ function Sidebar({ user, activePath, open, onClose, onLogout }) {
         { to: '/app/smart-tools', label: 'Hotspots & priorities', icon: Flame },
       ] : []),
     ] : []),
-    ...(['admin', 'supervisor', 'student', 'faculty'].includes(user.role) ? [
+    ...(['admin', 'supervisor', 'contractor', 'worker', 'student', 'faculty'].includes(user.role) ? [
       { to: '/app/complaints', label: 'Complaints', icon: ClipboardCheck },
     ] : []),
     { to: '/app/profile', label: 'My profile', icon: UserRound },
@@ -137,7 +148,7 @@ function Sidebar({ user, activePath, open, onClose, onLogout }) {
     <>
       {open && <button className="sidebar-scrim" type="button" aria-label="Close navigation" onClick={onClose} />}
       <aside className={`dashboard-sidebar ${open ? 'sidebar-open' : ''}`}>
-        <div className="sidebar-brand"><Link to="/app" aria-label="i-Swachh workspace home"><Brand /></Link></div>
+        <div className="sidebar-brand"><Link to="/app" aria-label="i-Swachh workspace home"><Brand inverse /></Link></div>
         <div className="sidebar-label">YOUR WORKSPACE</div>
         <nav className="workspace-nav" aria-label={`${details.label} navigation`}>
           {navigation.map((item) => {
@@ -157,15 +168,10 @@ function Sidebar({ user, activePath, open, onClose, onLogout }) {
           })}
         </nav>
         <div className="sidebar-bottom">
-          <div className="sidebar-help">
-            <span className="sidebar-help-icon"><CircleHelp size={17} /></span>
-            <div><b>Need a hand?</b><small>Your campus administrator can help</small></div>
-          </div>
-          <Link className="sidebar-link sidebar-exit" to="/"><ArrowRight className="exit-arrow" size={17} /> Back to website</Link>
           <div className="sidebar-user">
             <div className="avatar">{user.fullName.slice(0, 1).toUpperCase()}</div>
             <div><b>{user.fullName}</b><small>{details.label}</small></div>
-            <button className="icon-button" type="button" aria-label="Sign out" onClick={onLogout}><LogOut size={16} /></button>
+            <button className="sidebar-signout" type="button" onClick={onLogout}><LogOut size={15} /> Sign out</button>
           </div>
         </div>
       </aside>
@@ -173,16 +179,148 @@ function Sidebar({ user, activePath, open, onClose, onLogout }) {
   )
 }
 
-function Topbar({ title, user, onMenu, onLogout }) {
+function Topbar({ title, user, isInnerPage, onBack, onMenu, onLogout }) {
   return (
     <header className="dashboard-topbar">
       <button className="mobile-menu-button dash-mobile-menu" type="button" onClick={onMenu} aria-label="Open workspace navigation"><Menu size={21} /></button>
-      <div className="breadcrumb"><span>{roleDetails[user.role].workspace}</span><span className="breadcrumb-slash">/</span><b>{title}</b></div>
+      {isInnerPage && (
+        <button className="topbar-back-btn" type="button" onClick={onBack} aria-label="Go back">
+          <ArrowLeft size={18} />
+          <span>Back</span>
+        </button>
+      )}
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <Link to="/app" className="breadcrumb-home">{roleDetails[user.role].workspace}</Link>
+        {isInnerPage && (
+          <>
+            <span className="breadcrumb-slash">/</span>
+            <b>{title}</b>
+          </>
+        )}
+      </nav>
       <div className="topbar-actions">
         <Badge tone={roleBadgeTone[user.role]} dot>{roleDetails[user.role].label}</Badge>
         <button className="topbar-avatar" type="button" onClick={onLogout} aria-label="Sign out">{user.fullName.slice(0, 1).toUpperCase()}</button>
       </div>
     </header>
+  )
+}
+
+function StudentHome({ user }) {
+  const [reports, setReports] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    api.get('/complaints', { params: { limit: 10 } })
+      .then(({ data }) => {
+        if (active) setReports(data.complaints || [])
+      })
+      .catch((requestError) => {
+        if (active) setError(getApiError(requestError))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [])
+
+  return (
+    <div className="student-home">
+      <PageHeaderBand
+        kicker="Student community"
+        title="Spot a hygiene issue?"
+        description="Scan the place QR code to report it in a few seconds and track every step until it is cleaned."
+        action={(
+          <Button
+            size="lg"
+            className="student-scan-cta phb-cta-light"
+            onClick={() => navigate('/app/complaints?action=report')}
+          >
+            <Camera size={20} /> Scan and Report
+          </Button>
+        )}
+      />
+
+      <section className="student-section" aria-labelledby="student-categories-heading">
+        <div className="student-section-heading">
+          <h2 id="student-categories-heading">Report by problem</h2>
+        </div>
+        <div className="student-category-grid">
+          {COMPLAINT_CATEGORY_ITEMS.map((item) => {
+            const Icon = item.icon
+            return (
+              <Link
+                key={item.key}
+                to={`/app/complaints?category=${encodeURIComponent(item.key)}`}
+                className="student-category-tile"
+              >
+                <span className="student-category-icon"><Icon size={20} /></span>
+                <span>{item.label}</span>
+              </Link>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="student-section" aria-labelledby="student-reports-heading">
+        <div className="student-section-heading">
+          <h2 id="student-reports-heading">My reports</h2>
+          <Link to="/app/complaints" className="task-overview-link">
+            View all <ArrowRight size={14} />
+          </Link>
+        </div>
+
+        {error && <div className="auth-error" role="alert">{error}</div>}
+
+        {loading ? (
+          <Card><div className="table-state" role="status">Loading your reports…</div></Card>
+        ) : reports.length ? (
+          <div className="student-reports-grid">
+            {reports.map((report) => {
+              const currentIndex = COMPLAINT_STATUS_STEPS.indexOf(report.status)
+              return (
+                <Link key={report._id} to="/app/complaints" className="student-report-card">
+                  <div className="student-report-top">
+                    <div>
+                      <h3>{report.title}</h3>
+                      <p>{report.resource?.name || 'Campus location'}</p>
+                    </div>
+                    <Badge
+                      tone={report.isOverdue ? 'warning' : report.status === 'closed' ? 'success' : report.status === 'resolved' ? 'teal' : 'neutral'}
+                      dot
+                    >
+                      {report.isOverdue ? 'Overdue' : COMPLAINT_STATUS_NAMES[report.status] || report.status}
+                    </Badge>
+                  </div>
+                  <ol className="complaint-status-stepper" aria-label="Complaint status">
+                    {COMPLAINT_STATUS_STEPS.map((status, index) => (
+                      <li
+                        key={status}
+                        className={index < currentIndex ? 'step-complete' : index === currentIndex ? 'step-current' : ''}
+                      >
+                        <span>{index < currentIndex ? '✓' : index + 1}</span>
+                        <small>{COMPLAINT_STATUS_NAMES[status]}</small>
+                      </li>
+                    ))}
+                  </ol>
+                </Link>
+              )
+            })}
+          </div>
+        ) : (
+          <Card className="student-empty-reports">
+            <p>You have not submitted any reports yet.</p>
+            <Button onClick={() => navigate('/app/complaints?action=report')}>
+              <Camera size={16} /> Scan and Report
+            </Button>
+          </Card>
+        )}
+      </section>
+    </div>
   )
 }
 
@@ -207,14 +345,12 @@ function WorkspaceHome({ user }) {
 
   return (
     <div className="role-home">
-      <div className="dashboard-welcome">
-        <div>
-          <span className="section-kicker">{details.workspace}</span>
-          <h1>{details.title}</h1>
-          <p>{workspace?.description || details.description}</p>
-        </div>
-        <Badge tone={user.status === 'active' ? 'success' : 'warning'} dot>{user.status}</Badge>
-      </div>
+      <PageHeaderBand
+        kicker={details.workspace}
+        title={details.title}
+        description={workspace?.description || details.description}
+        action={<Badge tone={user.status === 'active' ? 'success' : 'warning'} dot>{user.status}</Badge>}
+      />
       {error && <div className="auth-error workspace-error" role="alert">{error}<button type="button" onClick={() => { setError(''); setRetry((value) => value + 1) }}>Retry</button></div>}
       <Card className="role-welcome-card">
         <div className="role-welcome-icon"><Icon size={25} /></div>
@@ -498,18 +634,31 @@ export default function DashboardPage() {
   if ((path.endsWith('/accounts') || path.endsWith('/resources') || path.endsWith('/staff') || path.endsWith('/schedules')) && user.role !== 'admin') return <Navigate to="/app" replace />
   if ((path.endsWith('/analytics') || path.endsWith('/smart-tools')) && !['admin', 'supervisor'].includes(user.role)) return <Navigate to="/app" replace />
   if (path.endsWith('/tasks') && !['admin', 'supervisor', 'contractor', 'worker'].includes(user.role)) return <Navigate to="/app" replace />
-  if (path.endsWith('/complaints') && !['admin', 'supervisor', 'student', 'faculty'].includes(user.role)) return <Navigate to="/app" replace />
+  if (path.endsWith('/complaints') && !['admin', 'supervisor', 'contractor', 'worker', 'student', 'faculty'].includes(user.role)) return <Navigate to="/app" replace />
+
+  const isInnerPage = path !== '/app' && path !== '/app/'
+
+  function handleBack() {
+    if (window.history.length > 1) navigate(-1)
+    else navigate('/app')
+  }
 
   return (
-    <main className="dashboard-shell">
+    <main className="dashboard-shell dashboard-shell-qab">
       <Sidebar user={user} activePath={path} open={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={handleLogout} />
       <section className="dashboard-main">
-        <Topbar title={title} user={user} onMenu={() => setSidebarOpen(true)} onLogout={handleLogout} />
+        <Topbar title={title} user={user} isInnerPage={isInnerPage} onBack={handleBack} onMenu={() => setSidebarOpen(true)} onLogout={handleLogout} />
+        <QuickAccessBar role={user.role} />
+        <OfflineBanner />
         <div className="dashboard-content">
           <Routes>
             <Route index element={user.role === 'admin'
               ? <Suspense fallback={<div className="table-state" role="status">Loading campus overview…</div>}><AdminDashboardPage /></Suspense>
-              : <WorkspaceHome user={user} />} />
+              : user.role === 'student'
+                ? <StudentHome user={user} />
+                : user.role === 'worker'
+                  ? <Suspense fallback={<div className="table-state" role="status">Loading your tasks…</div>}><WorkerTasksView /></Suspense>
+                  : <WorkspaceHome user={user} />} />
             <Route path="accounts" element={user.role === 'admin' ? <AccountsPage user={user} /> : <Navigate to="/app" replace />} />
             <Route path="resources" element={user.role === 'admin' ? <AdminResourcesPage /> : <Navigate to="/app" replace />} />
             <Route path="staff" element={user.role === 'admin' ? <AdminStaffPage /> : <Navigate to="/app" replace />} />
@@ -517,7 +666,7 @@ export default function DashboardPage() {
             <Route path="analytics" element={['admin', 'supervisor'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading campus analytics…</div>}><AnalyticsPage /></Suspense> : <Navigate to="/app" replace />} />
             <Route path="smart-tools" element={['admin', 'supervisor'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading campus insights…</div>}><SmartToolsPage /></Suspense> : <Navigate to="/app" replace />} />
             <Route path="tasks" element={['admin', 'supervisor', 'contractor', 'worker'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading task workspace…</div>}><CleaningTasksPage /></Suspense> : <Navigate to="/app" replace />} />
-            <Route path="complaints" element={['admin', 'supervisor', 'student', 'faculty'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading complaint centre…</div>}><ComplaintsPage /></Suspense> : <Navigate to="/app" replace />} />
+            <Route path="complaints" element={['admin', 'supervisor', 'contractor', 'worker', 'student', 'faculty'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading complaint centre…</div>}><ComplaintsPage /></Suspense> : <Navigate to="/app" replace />} />
             <Route path="profile" element={<ProfilePage user={user} onUserUpdated={updateUser} />} />
             <Route path="security" element={<SecurityPage onPasswordChanged={handlePasswordChanged} />} />
             <Route path="*" element={<Navigate to="/app" replace />} />

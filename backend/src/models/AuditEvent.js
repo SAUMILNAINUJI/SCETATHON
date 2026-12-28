@@ -20,6 +20,7 @@ const auditEventSchema = new mongoose.Schema(
         'complaint-submitted',
         'complaint-assigned',
         'complaint-progress',
+        'complaint-work-rejected',
         'complaint-linked',
         'complaint-resolved',
         'complaint-closed',

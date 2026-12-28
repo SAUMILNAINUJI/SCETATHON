@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import CleaningRecord from '../models/CleaningRecord.js'
 
 export async function connectDatabase(uri) {
   if (!uri) {
@@ -6,5 +7,6 @@ export async function connectDatabase(uri) {
   }
 
   await mongoose.connect(uri)
+  await CleaningRecord.syncIndexes()
   return mongoose.connection
 }

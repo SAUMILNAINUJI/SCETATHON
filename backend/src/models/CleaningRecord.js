@@ -19,8 +19,8 @@ const cleaningRecordSchema = new mongoose.Schema(
 cleaningRecordSchema.index({ resource: 1, completedAt: -1 })
 cleaningRecordSchema.index({ performedBy: 1, completedAt: -1 })
 cleaningRecordSchema.index(
-  { task: 1 },
-  { unique: true, partialFilterExpression: { task: { $exists: true } } },
+  { task: 1, submission: 1 },
+  { unique: true, partialFilterExpression: { submission: { $exists: true } } },
 )
 
 export default mongoose.model('CleaningRecord', cleaningRecordSchema)

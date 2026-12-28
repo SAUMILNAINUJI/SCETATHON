@@ -1,17 +1,19 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AlertTriangle, ArrowRight, Bell, CalendarClock, CheckCircle2, Clock3, HardHat, ShieldCheck, UserRound } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import Badge from '../components/ui/Badge.jsx'
 import Button from '../components/ui/Button.jsx'
 import Card from '../components/ui/Card.jsx'
 import Modal from '../components/ui/Modal.jsx'
 import SelectField from '../components/ui/SelectField.jsx'
+import TaskPhoto from '../components/tasks/TaskPhoto.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { api, getApiError } from '../lib/api.js'
 
 const SubmissionReviewDialog = lazy(() => import('../components/tasks/SubmissionReviewDialog.jsx'))
 const WorkerTaskDialog = lazy(() => import('../components/tasks/WorkerTaskDialog.jsx'))
+const WorkerTasksView = lazy(() => import('../components/tasks/WorkerTasksView.jsx'))
 
 const workspaceCopy = {
   admin: 'Review scheduled tasks, priorities, and contractor assignments.',
@@ -111,6 +113,11 @@ function TaskCard({ task, role, onAction }) {
             <span><HardHat size={12} /> {task.assignedContractor?.fullName || 'Contractor unassigned'}</span>
             <span><UserRound size={12} /> {task.assignedWorker?.fullName || 'Worker unassigned'}</span>
           </div>
+          {task.complaint && <div className="complaint-task-card-context">
+            <Badge tone="warning">Complaint</Badge>
+            <p>{task.complaint.description}</p>
+            {task.complaint.photos?.[0] && <TaskPhoto photo={{ ...task.complaint.photos[0], path: task.complaint.photos[0].url }} label="Student report photo" />}
+          </div>}
         </div>
       </div>
       <div className="cleaning-task-side">
@@ -155,6 +162,11 @@ function NotificationsCard({ notifications, unreadCount, onRead, busyId }) {
 
 export default function CleaningTasksPage() {
   const { user } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const filterKey = `iswachh-task-filters-${user.role}`
+  const savedFilters = (() => {
+    try { return JSON.parse(sessionStorage.getItem(filterKey) || '{}') } catch { return {} }
+  })()
   const [tasks, setTasks] = useState([])
   const [summary, setSummary] = useState({ total: 0, pending: 0, overdue: 0, completed: 0 })
   const [notifications, setNotifications] = useState([])
@@ -162,8 +174,8 @@ export default function CleaningTasksPage() {
   const [workers, setWorkers] = useState([])
   const [contractors, setContractors] = useState([])
   const [resources, setResources] = useState([])
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || savedFilters.statusFilter || 'all')
+  const [search, setSearch] = useState(() => savedFilters.search || '')
   const [page, setPage] = useState(1)
   const [pagination, setPagination] = useState({ pages: 1, total: 0 })
   const [refreshKey, setRefreshKey] = useState(0)
@@ -172,6 +184,25 @@ export default function CleaningTasksPage() {
   const [actionMode, setActionMode] = useState('')
   const [activeTask, setActiveTask] = useState(null)
   const [notificationBusy, setNotificationBusy] = useState('')
+
+  useEffect(() => {
+    const statusParam = searchParams.get('status')
+    if (statusParam) {
+      setStatusFilter(statusParam)
+      setPage(1)
+      const next = new URLSearchParams(searchParams)
+      next.delete('status')
+      setSearchParams(next, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(filterKey, JSON.stringify({ statusFilter, search }))
+    } catch {
+      // Ignore storage errors
+    }
+  }, [filterKey, statusFilter, search])
 
   useEffect(() => {
     let active = true
@@ -258,6 +289,14 @@ export default function CleaningTasksPage() {
     : user.role === 'supervisor' ? 'Supervisor verification and audit'
       : user.role === 'contractor' ? 'Contractor task board'
         : 'My cleaning tasks'
+
+  if (user.role === 'worker') {
+    return (
+      <Suspense fallback={<div className="table-state" role="status">Loading your tasks…</div>}>
+        <WorkerTasksView />
+      </Suspense>
+    )
+  }
 
   return (
     <div className="cleaning-tasks-page">

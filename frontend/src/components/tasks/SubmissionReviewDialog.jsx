@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ClipboardCheck, ImagePlus, ShieldCheck } f
 import { toast } from 'sonner'
 import Button from '../ui/Button.jsx'
 import Modal from '../ui/Modal.jsx'
+import VoiceInput from '../ui/VoiceInput.jsx'
 import TaskPhoto from './TaskPhoto.jsx'
 import { api, getApiError } from '../../lib/api.js'
 
@@ -18,7 +19,7 @@ function PhotoGroup({ photos, title }) {
     <section className="task-evidence-group">
       <h3><ImagePlus size={14} /> {title}</h3>
       {photos?.length
-        ? <div className="task-photo-grid">{photos.map((photo) => <TaskPhoto key={photo.filename} photo={photo} label={title} />)}</div>
+        ? <div className="task-photo-grid">{photos.map((photo) => <TaskPhoto key={photo.filename} photo={{ ...photo, path: photo.path || photo.url }} label={title} />)}</div>
         : <p className="task-evidence-empty">No photos attached.</p>}
     </section>
   )
@@ -95,7 +96,7 @@ export default function SubmissionReviewDialog({ open, onClose, task, role, onSa
           {Object.entries(checklistLabels).map(([key, label]) => <div key={key}><CheckCircle2 size={13} /> {label}</div>)}
         </div>
         <div className="task-evidence-columns">
-          <PhotoGroup photos={submission.beforePhotos} title="Before cleaning" />
+          <PhotoGroup photos={task.complaint ? task.complaint.photos : submission.beforePhotos} title={task.complaint ? 'Before (student report)' : 'Before cleaning'} />
           <PhotoGroup photos={submission.afterPhotos} title="After cleaning" />
         </div>
         {submission.hygieneScore != null && <p className="task-review-score">Worker hygiene score: <b>{submission.hygieneScore}/100</b></p>}
@@ -106,6 +107,13 @@ export default function SubmissionReviewDialog({ open, onClose, task, role, onSa
 
       {['contractor', 'supervisor', 'admin'].includes(role) && task.status === 'pending-verification' && <>
         <label className="field"><span className="field-label">{role === 'contractor' ? 'Re-cleaning reason' : 'Review reason'}</span><textarea className="input resource-notes-input" value={reason} onChange={(event) => setReason(event.target.value)} minLength={5} maxLength={500} placeholder="Describe what needs to be corrected or why this submission is rejected" /></label>
+        <VoiceInput
+          disabled={busy}
+          onInsert={(spoken) => setReason((current) => {
+            const next = current.trim() ? `${current.trim()} ${spoken}` : spoken
+            return next.slice(0, 500)
+          })}
+        />
       </>}
       {['supervisor', 'admin'].includes(role) && <section className="task-audit-trail">
         <h3><ShieldCheck size={14} /> Immutable audit trail</h3>

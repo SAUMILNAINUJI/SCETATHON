@@ -48,6 +48,19 @@ async function complaintCounts(resourceIds) {
   return new Map(counts.map((row) => [row._id.toString(), row.count]))
 }
 
+function extractResourceLocation(resource) {
+  if (!resource) return { floor: null, block: null, building: null }
+  const location = { floor: null, block: null, building: null }
+  let current = resource.parent
+  while (current && typeof current === 'object') {
+    if (current.type === 'floor') location.floor = current.name
+    else if (current.type === 'block') location.block = current.name
+    else if (current.type === 'building') location.building = current.name
+    current = current.parent
+  }
+  return location
+}
+
 function taskResponse(task, complaintCount, now) {
   const priority = calculateCleaningPriority({
     usageScore: task.resource?.usageScore,
@@ -55,8 +68,19 @@ function taskResponse(task, complaintCount, now) {
     scheduledAt: task.scheduledAt,
     now,
   })
+  const complaint = task.complaint
+  if (complaint) {
+    complaint.photos = (complaint.photos || []).map((photo) => ({
+      ...photo,
+      url: `/complaints/${complaint._id}/photos/${photo.filename}`,
+    }))
+  }
+  const resource = task.resource
+    ? { ...task.resource, location: extractResourceLocation(task.resource) }
+    : task.resource
   return {
     ...task,
+    resource,
     id: task._id.toString(),
     priorityScore: priority.priorityScore,
     priorityFactors: priority.priorityFactors,
@@ -98,7 +122,20 @@ export async function listTasks(req, res, next) {
 
     const [tasks, total, completed, overdue, pending, filteredTotal] = await Promise.all([
       CleaningTask.find(filter)
-        .populate('resource', 'name resourceId type usageScore')
+        .populate({
+          path: 'resource',
+          select: 'name resourceId type usageScore parent',
+          populate: {
+            path: 'parent',
+            select: 'name type parent',
+            populate: {
+              path: 'parent',
+              select: 'name type parent',
+              populate: { path: 'parent', select: 'name type' },
+            },
+          },
+        })
+        .populate('complaint', 'title description category photos')
         .populate('assignedContractor', 'fullName role')
         .populate('assignedWorker', 'fullName role')
         .populate({

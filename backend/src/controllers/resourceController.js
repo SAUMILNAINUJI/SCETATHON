@@ -8,6 +8,7 @@ import CleaningSchedule from '../models/CleaningSchedule.js'
 import CleaningTask from '../models/CleaningTask.js'
 import User from '../models/User.js'
 import { recordAdminActivity } from '../utils/adminActivity.js'
+import { buildResourceQrUrl } from '../utils/resourceQr.js'
 
 const parentTypeByResourceType = {
   building: null,
@@ -286,7 +287,7 @@ export async function resourceQrCode(req, res, next) {
     const resource = await CampusResource.findById(req.params.resourceId).select('resourceId name type')
     if (!resource) return res.status(404).json({ status: 'error', message: 'Campus resource not found.' })
 
-    const qrValue = `ISWACHH:${resource.resourceId}`
+    const qrValue = buildResourceQrUrl(resource.resourceId)
     const qrDataUrl = await QRCode.toDataURL(qrValue, {
       errorCorrectionLevel: 'H',
       margin: 1,

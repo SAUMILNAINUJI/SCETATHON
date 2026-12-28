@@ -10,6 +10,8 @@ import TaskNotification from '../models/TaskNotification.js'
 import TaskSubmission from '../models/TaskSubmission.js'
 import User from '../models/User.js'
 import { recordAuditEvent } from '../utils/auditEvents.js'
+import { extractResourceId } from '../utils/resourceQr.js'
+import { syncComplaintFromCleaningTask } from './complaintWorkflow.js'
 import { supervisorCanAccessResource, supervisorResourceIds } from '../utils/supervisorResourceScope.js'
 import {
   cleaningUploadsDirectory,
@@ -79,7 +81,8 @@ async function notifyRecipients(recipients, task, type, message, attempt) {
 
 export async function verifyTaskResource({ taskId, workerId, qrValue }) {
   if (!mongoose.isValidObjectId(taskId)) return failure(400, 'Cleaning task ID is invalid.')
-  if (typeof qrValue !== 'string' || qrValue.length > 120) return failure(400, 'Scan a valid i-Swachh resource QR code.')
+  const scannedResourceId = extractResourceId(qrValue)
+  if (!scannedResourceId) return failure(400, 'Scan a valid i-Swachh resource QR code.')
 
   const task = await CleaningTask.findOne({
     _id: taskId,
@@ -87,7 +90,7 @@ export async function verifyTaskResource({ taskId, workerId, qrValue }) {
     status: { $in: STARTABLE_STATUSES },
   }).populate('resource', 'name resourceId type')
   if (!task) return failure(404, 'Open task not found in your worker assignments.')
-  if (qrValue !== `ISWACHH:${task.resource.resourceId}`) {
+  if (scannedResourceId !== task.resource.resourceId) {
     return failure(400, 'The scanned QR code does not match the resource assigned to this task.')
   }
 
@@ -125,6 +128,13 @@ export async function startCleaningTask({ taskId, workerId }) {
     resource: task.resource._id,
     task: task._id,
   })
+  await syncComplaintFromCleaningTask({
+    task,
+    status: 'in-progress',
+    actor: { _id: workerId, role: 'worker' },
+    kind: 'status',
+    message: 'The assigned worker scanned the resource QR code and started the complaint task.',
+  })
   return { task }
 }
 
@@ -132,13 +142,6 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
   if (!mongoose.isValidObjectId(taskId)) return failure(400, 'Cleaning task ID is invalid.')
   const beforeFiles = collectPhotos(files, 'beforePhotos')
   const afterFiles = collectPhotos(files, 'afterPhotos')
-  if (beforeFiles.length < 1 || beforeFiles.length > 2 || afterFiles.length < 1 || afterFiles.length > 2) {
-    return failure(400, 'Upload one or two before-cleaning photos and one or two after-cleaning photos.')
-  }
-  if (![...beforeFiles, ...afterFiles].every(isSupportedImage)) {
-    return failure(400, 'Photo contents must be valid JPEG, PNG, or WebP images.')
-  }
-
   const checklist = parseChecklist(body.checklist)
   if (!validChecklist(checklist)) {
     return failure(400, 'Complete every item in the cleaning checklist before submitting.')
@@ -152,6 +155,17 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
     return failure(400, 'Hygiene score must be a whole number from 0 to 100.')
   }
 
+  const clientRequestId = typeof body.clientRequestId === 'string' && body.clientRequestId.trim()
+    ? body.clientRequestId.trim().slice(0, 120)
+    : undefined
+  if (clientRequestId) {
+    const existingSubmission = await TaskSubmission.findOne({ clientRequestId, worker: worker._id })
+    if (existingSubmission) {
+      const existingTask = await CleaningTask.findById(existingSubmission.task)
+      return { task: existingTask, submission: existingSubmission, duplicate: true }
+    }
+  }
+
   const task = await CleaningTask.findOne({
     _id: taskId,
     assignedWorker: worker._id,
@@ -160,6 +174,16 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
     startedAt: { $exists: true },
   }).populate('resource', 'resourceId')
   if (!task) return failure(404, 'In-progress task not found in your worker assignments.')
+  const isComplaintTask = Boolean(task.complaint)
+  if ((isComplaintTask ? beforeFiles.length > 2 : beforeFiles.length < 1 || beforeFiles.length > 2)
+    || afterFiles.length < 1 || afterFiles.length > 2) {
+    return failure(400, isComplaintTask
+      ? 'Upload one or two after-cleaning photos for this complaint task.'
+      : 'Upload one or two before-cleaning photos and one or two after-cleaning photos.')
+  }
+  if (![...beforeFiles, ...afterFiles].every(isSupportedImage)) {
+    return failure(400, 'Photo contents must be valid JPEG, PNG, or WebP images.')
+  }
 
   const attempt = await TaskSubmission.countDocuments({ task: task._id }) + 1
   const submissionId = new mongoose.Types.ObjectId()
@@ -183,6 +207,9 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
     await mkdir(cleaningUploadsDirectory, { recursive: true })
     const beforePhotos = await toPhotoDocuments(beforeFiles)
     const afterPhotos = await toPhotoDocuments(afterFiles)
+    const uploadedAt = new Date()
+    const parsedActionAt = body.actionAt ? new Date(body.actionAt) : null
+    const actionAt = parsedActionAt && !Number.isNaN(parsedActionAt.getTime()) ? parsedActionAt : uploadedAt
     submission = await TaskSubmission.create({
       _id: submissionId,
       task: task._id,
@@ -192,7 +219,10 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
       startedAt: task.startedAt,
       resourceVerifiedAt: task.resourceVerifiedAt,
       qrResourceId: task.resource.resourceId,
-      submittedAt: new Date(),
+      submittedAt: uploadedAt,
+      clientRequestId,
+      actionAt,
+      uploadedAt,
       checklist,
       beforePhotos,
       afterPhotos,
@@ -398,6 +428,13 @@ export async function verifyCleaningSubmission({ taskId, supervisor }) {
     `Cleaning verified by ${supervisor.fullName}.`,
     submission.attempt,
   )
+  await syncComplaintFromCleaningTask({
+    task: completedTask,
+    status: 'resolved',
+    actor: supervisor,
+    kind: 'status',
+    message: 'A supervisor approved the worker’s after-cleaning evidence. The complaint is ready for reporter confirmation.',
+  })
   return { task: completedTask, submission, record }
 }
 
@@ -483,6 +520,15 @@ export async function reviewCleaningSubmission({ taskId, supervisor, action, rea
     `${action === 'reject' ? 'Cleaning rejected' : 'Re-cleaning requested'} by ${supervisor.fullName}: ${cleanReason}`,
     submission.attempt,
   )
+  if (action === 'reject') {
+    await syncComplaintFromCleaningTask({
+      task: taskAfterReview,
+      status: 'assigned',
+      actor: supervisor,
+      kind: 'rejected',
+      message: `Worker evidence was rejected: ${cleanReason}`,
+    })
+  }
   return { task: taskAfterReview, submission }
 }
 

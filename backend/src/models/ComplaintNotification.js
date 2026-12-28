@@ -6,7 +6,7 @@ const complaintNotificationSchema = new mongoose.Schema(
     complaint: { type: mongoose.Schema.Types.ObjectId, ref: 'Complaint', required: true },
     type: {
       type: String,
-      enum: ['submitted', 'assigned', 'updated', 'overdue', 'escalated', 'linked', 'reopened', 'resolved'],
+      enum: ['submitted', 'assigned', 'updated', 'overdue', 'escalated', 'linked', 'reopened', 'rejected', 'resolved'],
       required: true,
     },
     message: { type: String, required: true, trim: true, maxlength: 240 },

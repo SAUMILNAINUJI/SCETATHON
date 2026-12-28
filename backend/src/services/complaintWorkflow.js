@@ -24,7 +24,7 @@ export function policyResponse(policy) {
 }
 
 export async function notifyComplaintUsers({ recipients, complaint, type, message }) {
-  const uniqueIds = [...new Set(recipients.map((recipient) => (recipient._id ?? recipient).toString()))]
+  const uniqueIds = [...new Set(recipients.filter(Boolean).map((recipient) => (recipient._id ?? recipient).toString()))]
   if (!uniqueIds.length) return
   await ComplaintNotification.insertMany(uniqueIds.map((recipient) => ({
     recipient,
@@ -42,6 +42,82 @@ export async function notifyActiveSupervisors(complaint, type, message) {
     type,
     message,
   })
+}
+
+export async function escalateRepeatedComplaint(complaint, actor, reason) {
+  const now = new Date()
+  const escalated = await Complaint.findOneAndUpdate(
+    { _id: complaint._id, qualityEscalatedAt: null },
+    {
+      $set: { qualityEscalatedAt: now },
+      $push: {
+        escalationHistory: { level: 'admin', reason, actor: actor?._id ?? null, escalatedAt: now },
+        updates: { actor: actor?._id ?? null, kind: 'escalated', message: reason, status: complaint.status },
+      },
+    },
+    { returnDocument: 'after', runValidators: true },
+  )
+  if (!escalated) return null
+
+  await recordAuditEvent({
+    actor,
+    action: 'complaint-escalated',
+    resource: escalated.resource,
+    complaint: escalated._id,
+    details: { escalationLevel: 'admin', message: reason },
+  })
+  const admins = await User.find({ role: 'admin', status: 'active' }).select('_id').lean()
+  await notifyComplaintUsers({
+    recipients: admins.map(({ _id }) => _id),
+    complaint: escalated,
+    type: 'escalated',
+    message: `Complaint escalated after repeated unsuccessful follow-up: ${escalated.title}.`,
+  })
+  return escalated
+}
+
+export async function syncComplaintFromCleaningTask({ task, status, actor, kind, message }) {
+  if (!task.complaint) return null
+  const complaint = await Complaint.findById(task.complaint)
+  if (!complaint) throw new Error('The complaint linked to this cleaning task no longer exists.')
+
+  complaint.status = status
+  if (status === 'resolved') complaint.resolvedAt = new Date()
+  else complaint.resolvedAt = undefined
+  if (kind === 'rejected') complaint.rejectionCount += 1
+  complaint.updates.push({ actor: actor?._id ?? null, kind, message, status })
+  await complaint.save()
+
+  await recordAuditEvent({
+    actor,
+    action: kind === 'rejected' ? 'complaint-work-rejected' : status === 'resolved' ? 'complaint-resolved' : 'complaint-progress',
+    resource: complaint.resource,
+    complaint: complaint._id,
+    task: task._id,
+    details: { message },
+  })
+  const notificationType = kind === 'rejected' ? 'rejected' : status === 'resolved' ? 'resolved' : 'updated'
+  await notifyComplaintUsers({
+    recipients: [complaint.reporter, complaint.assignedSupervisor],
+    complaint,
+    type: notificationType,
+    message: message.slice(0, 230),
+  })
+  await propagateLinkedComplaintUpdate(complaint, {
+    actor: actor?._id,
+    message,
+    type: notificationType,
+    kind,
+  })
+
+  if (complaint.rejectionCount >= 2 || complaint.reopenCount >= 2) {
+    await escalateRepeatedComplaint(
+      complaint,
+      actor,
+      'The complaint was rejected or reopened at least twice and requires administrator review.',
+    )
+  }
+  return complaint
 }
 
 export async function propagateLinkedComplaintUpdate(complaint, { actor, message, type = 'updated', kind = 'status', excludeId } = {}) {

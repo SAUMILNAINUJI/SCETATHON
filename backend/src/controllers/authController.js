@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import bcrypt from 'bcrypt'
-import User, { APPROVAL_ROLES, USER_ROLES } from '../models/User.js'
+import User, { APPROVAL_ROLES, SUPPORTED_LANGUAGES, USER_ROLES } from '../models/User.js'
 import {
   clearSessionCookie,
   hashResetToken,
@@ -11,6 +11,9 @@ import {
 const BCRYPT_ROUNDS = 12
 const PASSWORD_MIN_LENGTH = 10
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const mobilePattern = /^[0-9]{10}$/
+const OTP_EXPIRY_MS = 5 * 60 * 1000
+const OTP_MAX_ATTEMPTS = 5
 
 function normalizedEmail(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
@@ -33,6 +36,7 @@ export async function register(req, res, next) {
   try {
     const fullName = typeof req.body.fullName === 'string' ? req.body.fullName.trim() : ''
     const email = normalizedEmail(req.body.email)
+    const mobile = typeof req.body.mobile === 'string' ? req.body.mobile.trim() : ''
     const { password } = req.body
     const requestedRole = req.body.role ?? 'student'
 
@@ -42,6 +46,9 @@ export async function register(req, res, next) {
     if (!emailPattern.test(email) || email.length > 254) {
       return res.status(400).json({ status: 'error', message: 'Enter a valid email address.' })
     }
+    if (mobile && !mobilePattern.test(mobile)) {
+      return res.status(400).json({ status: 'error', message: 'Enter a valid 10-digit mobile number.' })
+    }
     if (!isValidPassword(password)) {
       return res.status(400).json({ status: 'error', message: 'Password must be 10–72 characters long.' })
     }
@@ -49,19 +56,21 @@ export async function register(req, res, next) {
       return res.status(400).json({ status: 'error', message: 'Choose a role available for self-registration.' })
     }
 
-    const existing = await User.exists({ email })
+    const existing = await User.exists(mobile ? { $or: [{ email }, { mobile }] } : { email })
     if (existing) {
-      return res.status(409).json({ status: 'error', message: 'An account with this email already exists.' })
+      return res.status(409).json({ status: 'error', message: 'An account with this email or mobile number already exists.' })
     }
 
     const status = APPROVAL_ROLES.includes(requestedRole) ? 'pending' : 'active'
-    const user = await User.create({
+    const userData = {
       fullName,
       email,
       passwordHash: await bcrypt.hash(password, BCRYPT_ROUNDS),
       role: requestedRole,
       status,
-    })
+    }
+    if (mobile) userData.mobile = mobile
+    const user = await User.create(userData)
 
     if (status === 'pending') {
       return res.status(202).json({
@@ -84,18 +93,26 @@ export async function register(req, res, next) {
 
 export async function login(req, res, next) {
   try {
-    const email = normalizedEmail(req.body.email)
+    const rawIdentifier = typeof req.body.email === 'string'
+      ? req.body.email.trim()
+      : typeof req.body.identifier === 'string'
+        ? req.body.identifier.trim()
+        : ''
+    const isMobile = mobilePattern.test(rawIdentifier)
+    const email = normalizedEmail(rawIdentifier)
     const { password } = req.body
-    if (!emailPattern.test(email) || typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72) {
-      return res.status(400).json({ status: 'error', message: 'Enter a valid email and password.' })
+    if ((!isMobile && !emailPattern.test(email)) || typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72) {
+      return res.status(400).json({ status: 'error', code: 'INVALID_CREDENTIALS', message: 'Enter a valid email or 10-digit mobile number and password.' })
     }
 
-    const user = await User.findOne({ email }).select('+passwordHash +authVersion')
+    const query = isMobile ? { mobile: rawIdentifier } : { email }
+    const user = await User.findOne(query).select('+passwordHash +authVersion')
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-      return res.status(401).json({ status: 'error', message: 'Email or password is incorrect.' })
+      return res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIALS', message: 'Email or password is incorrect.' })
     }
     if (user.status !== 'active') {
-      return res.status(403).json({ status: 'error', message: accountAvailabilityMessage(user.status) })
+      const code = user.status === 'pending' ? 'ACCOUNT_PENDING' : user.status === 'rejected' ? 'ACCOUNT_REJECTED' : 'ACCOUNT_SUSPENDED'
+      return res.status(403).json({ status: 'error', code, message: accountAvailabilityMessage(user.status) })
     }
 
     setSessionCookie(res, user)
@@ -122,12 +139,29 @@ export function getCurrentUser(req, res) {
 
 export async function updateProfile(req, res, next) {
   try {
-    const fullName = typeof req.body.fullName === 'string' ? req.body.fullName.trim() : ''
-    if (fullName.length < 2 || fullName.length > 100) {
-      return res.status(400).json({ status: 'error', message: 'Enter a name between 2 and 100 characters.' })
+    const hasName = Object.hasOwn(req.body, 'fullName')
+    const hasLang = Object.hasOwn(req.body, 'preferredLanguage')
+
+    if (!hasName && !hasLang) {
+      return res.status(400).json({ status: 'error', code: 'PROFILE_EMPTY_UPDATE', message: 'Provide a name or preferred language to update.' })
     }
 
-    req.user.fullName = fullName
+    if (hasName) {
+      const fullName = typeof req.body.fullName === 'string' ? req.body.fullName.trim() : ''
+      if (fullName.length < 2 || fullName.length > 100) {
+        return res.status(400).json({ status: 'error', code: 'INVALID_NAME', message: 'Enter a name between 2 and 100 characters.' })
+      }
+      req.user.fullName = fullName
+    }
+
+    if (hasLang) {
+      const lang = typeof req.body.preferredLanguage === 'string' ? req.body.preferredLanguage.trim() : ''
+      if (!SUPPORTED_LANGUAGES.includes(lang)) {
+        return res.status(400).json({ status: 'error', code: 'INVALID_LANGUAGE', message: 'Choose a supported language: en, gu, or hi.' })
+      }
+      req.user.preferredLanguage = lang
+    }
+
     await req.user.save()
     return res.json({ status: 'ok', user: publicUser(req.user) })
   } catch (error) {
@@ -225,6 +259,71 @@ export async function resetPassword(req, res, next) {
     }
 
     return res.json({ status: 'ok', message: 'Password reset complete. You can now sign in.' })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+export async function requestMobileOtp(req, res, next) {
+  try {
+    const mobile = typeof req.body.mobile === 'string' ? req.body.mobile.trim() : ''
+    if (!mobilePattern.test(mobile)) {
+      return res.status(400).json({ status: 'error', message: 'Enter a valid 10-digit mobile number.' })
+    }
+    const user = await User.findOne({ mobile }).select('+otpHash +otpExpiresAt +otpAttempts')
+    if (!user) {
+      return res.status(404).json({ status: 'error', message: 'No account found for this mobile number.' })
+    }
+    const otp = String(crypto.randomInt(100000, 999999))
+    user.otpHash = await bcrypt.hash(otp, 8)
+    user.otpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
+    user.otpAttempts = 0
+    await user.save()
+
+    const payload = {
+      status: 'ok',
+      expiresInSeconds: OTP_EXPIRY_MS / 1000,
+      message: 'OTP generated and valid for 5 minutes.',
+    }
+    if (process.env.NODE_ENV !== 'production') {
+      payload.demoOtp = otp
+      payload.demoOnly = true
+    }
+    return res.json(payload)
+  } catch (error) {
+    return next(error)
+  }
+}
+
+export async function verifyMobileOtp(req, res, next) {
+  try {
+    const mobile = typeof req.body.mobile === 'string' ? req.body.mobile.trim() : ''
+    const otp = typeof req.body.otp === 'string' ? req.body.otp.trim() : ''
+    if (!mobilePattern.test(mobile) || !/^[0-9]{6}$/.test(otp)) {
+      return res.status(400).json({ status: 'error', message: 'Enter a valid 10-digit mobile number and 6-digit OTP.' })
+    }
+    const user = await User.findOne({ mobile }).select('+otpHash +otpExpiresAt +otpAttempts')
+    if (!user || !user.otpHash || !user.otpExpiresAt) {
+      return res.status(400).json({ status: 'error', message: 'Request a new OTP first.' })
+    }
+    if (user.otpAttempts >= OTP_MAX_ATTEMPTS) {
+      return res.status(429).json({ status: 'error', message: 'Too many wrong OTP attempts. Request a new OTP.' })
+    }
+    if (user.otpExpiresAt < new Date()) {
+      return res.status(400).json({ status: 'error', message: 'OTP expired. Request a new OTP.' })
+    }
+    const valid = await bcrypt.compare(otp, user.otpHash)
+    if (!valid) {
+      user.otpAttempts += 1
+      await user.save()
+      return res.status(400).json({ status: 'error', message: 'Incorrect OTP. Please try again.' })
+    }
+    user.mobileVerified = true
+    user.otpHash = undefined
+    user.otpExpiresAt = undefined
+    user.otpAttempts = 0
+    await user.save()
+    return res.json({ status: 'ok', message: 'Mobile number verified.', user: publicUser(user) })
   } catch (error) {
     return next(error)
   }

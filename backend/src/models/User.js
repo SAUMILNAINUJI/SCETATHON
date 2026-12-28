@@ -3,6 +3,7 @@ import mongoose from 'mongoose'
 export const USER_ROLES = ['admin', 'supervisor', 'contractor', 'worker', 'student', 'faculty']
 export const APPROVAL_ROLES = ['supervisor', 'contractor', 'worker']
 export const USER_STATUSES = ['pending', 'active', 'rejected', 'suspended']
+export const SUPPORTED_LANGUAGES = ['en', 'gu', 'hi']
 
 const userSchema = new mongoose.Schema(
   {
@@ -41,6 +42,35 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: 24,
+    },
+    mobile: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true,
+      match: /^[0-9]{10}$/,
+    },
+    mobileVerified: {
+      type: Boolean,
+      default: false,
+    },
+    otpHash: {
+      type: String,
+      select: false,
+    },
+    otpExpiresAt: {
+      type: Date,
+      select: false,
+    },
+    otpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    preferredLanguage: {
+      type: String,
+      enum: SUPPORTED_LANGUAGES,
+      default: 'en',
     },
     employeeId: {
       type: String,
