@@ -12,6 +12,7 @@ import TaskPhoto from '../components/tasks/TaskPhoto.jsx'
 import TextField from '../components/ui/TextField.jsx'
 import VoiceInput from '../components/ui/VoiceInput.jsx'
 import { api, getApiError } from '../lib/api.js'
+import { enqueueOfflineAction } from '../lib/offlineDb.js'
 import {
   COMPLAINT_CATEGORY_ITEMS,
   COMPLAINT_STATUS_NAMES,
@@ -65,6 +66,7 @@ function PlaceSummary({ resource, onChange }) {
 }
 
 function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = '', initialCategory = '' }) {
+  const { user } = useAuth()
   const [step, setStep] = useState(1)
   const [category, setCategory] = useState('')
   const [description, setDescription] = useState('')
@@ -216,10 +218,35 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
     }
     setBusy(true)
     setError('')
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      try {
+        await enqueueOfflineAction({
+          userId: user?.id,
+          type: 'complaint',
+          payload: {
+            category,
+            description,
+            resourceId: qrValue || resource.resourceId,
+          },
+          photos: photos.map((file) => ({ name: file.name, type: file.type, blob: file })),
+        })
+        window.dispatchEvent(new Event('iswachh-queue-updated'))
+        toast.success('Saved on phone, waiting to upload.')
+        onClose()
+      } catch {
+        setError('Could not save this report offline. Please try again.')
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+
     const formData = new FormData()
     formData.append('category', category)
     formData.append('description', description)
     formData.append('resourceId', qrValue || resource.resourceId)
+    formData.append('actionAt', new Date().toISOString())
     photos.forEach((photo) => formData.append('photos', photo))
     try {
       const { data } = await api.post('/complaints', formData, { headers: { 'Content-Type': 'multipart/form-data' } })

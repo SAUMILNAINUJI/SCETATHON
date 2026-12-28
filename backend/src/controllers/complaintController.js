@@ -423,15 +423,36 @@ export async function createComplaint(req, res, next) {
     const resource = await CampusResource.findOne({ resourceId: resourceCode }).select('_id name resourceId')
     if (!resource) return res.status(404).json({ status: 'error', message: 'No campus resource matches this QR code.' })
 
+    const clientRequestId = typeof req.body.clientRequestId === 'string' && req.body.clientRequestId.trim()
+      ? req.body.clientRequestId.trim().slice(0, 120)
+      : undefined
+    if (clientRequestId) {
+      const existing = await Complaint.findOne({ clientRequestId, reporter: req.user._id })
+      if (existing) {
+        const populatedExisting = await complaintPopulate(Complaint.findById(existing._id))
+        return res.status(200).json({
+          status: 'ok',
+          duplicate: true,
+          complaint: serializeComplaint(populatedExisting, req.user),
+          message: 'Complaint was already uploaded.',
+        })
+      }
+    }
+
     const policy = await getComplaintPolicy()
     const title = `${categoryTitles[category]} · ${resource.name}`.slice(0, 160)
     const now = new Date()
+    const parsedActionAt = req.body.actionAt ? new Date(req.body.actionAt) : null
+    const actionAt = parsedActionAt && !Number.isNaN(parsedActionAt.getTime()) ? parsedActionAt : now
     createdComplaint = await Complaint.create({
       title,
       category,
       description,
       reporter: req.user._id,
       resource: resource._id,
+      clientRequestId,
+      actionAt,
+      uploadedAt: now,
       resolutionDueAt: dueAtAfter(resolutionHours(policy, category), now),
       updates: [{ actor: req.user._id, kind: 'submitted', message: 'Complaint submitted for campus hygiene follow-up.', status: 'open' }],
     })

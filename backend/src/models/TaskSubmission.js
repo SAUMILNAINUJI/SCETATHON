@@ -44,6 +44,9 @@ const taskSubmissionSchema = new mongoose.Schema(
     rejectedAt: { type: Date },
     verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     verifiedAt: { type: Date },
+    clientRequestId: { type: String, trim: true, maxlength: 120, unique: true, sparse: true },
+    actionAt: { type: Date },
+    uploadedAt: { type: Date },
   },
   { timestamps: true },
 )

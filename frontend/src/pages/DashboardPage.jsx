@@ -46,6 +46,7 @@ import AdminSchedulesPage from './AdminSchedulesPage.jsx'
 import TaskOverview from '../components/tasks/TaskOverview.jsx'
 import ComplaintOverview from '../components/complaints/ComplaintOverview.jsx'
 import QuickAccessBar from '../components/layout/QuickAccessBar.jsx'
+import OfflineBanner from '../components/layout/OfflineBanner.jsx'
 
 const CleaningTasksPage = lazy(() => import('./CleaningTasksPage.jsx'))
 const ComplaintsPage = lazy(() => import('./ComplaintsPage.jsx'))
@@ -648,6 +649,7 @@ export default function DashboardPage() {
       <section className="dashboard-main">
         <Topbar title={title} user={user} isInnerPage={isInnerPage} onBack={handleBack} onMenu={() => setSidebarOpen(true)} onLogout={handleLogout} />
         <QuickAccessBar role={user.role} />
+        <OfflineBanner />
         <div className="dashboard-content">
           <Routes>
             <Route index element={user.role === 'admin'

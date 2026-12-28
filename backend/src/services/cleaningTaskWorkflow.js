@@ -155,6 +155,17 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
     return failure(400, 'Hygiene score must be a whole number from 0 to 100.')
   }
 
+  const clientRequestId = typeof body.clientRequestId === 'string' && body.clientRequestId.trim()
+    ? body.clientRequestId.trim().slice(0, 120)
+    : undefined
+  if (clientRequestId) {
+    const existingSubmission = await TaskSubmission.findOne({ clientRequestId, worker: worker._id })
+    if (existingSubmission) {
+      const existingTask = await CleaningTask.findById(existingSubmission.task)
+      return { task: existingTask, submission: existingSubmission, duplicate: true }
+    }
+  }
+
   const task = await CleaningTask.findOne({
     _id: taskId,
     assignedWorker: worker._id,
@@ -196,6 +207,9 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
     await mkdir(cleaningUploadsDirectory, { recursive: true })
     const beforePhotos = await toPhotoDocuments(beforeFiles)
     const afterPhotos = await toPhotoDocuments(afterFiles)
+    const uploadedAt = new Date()
+    const parsedActionAt = body.actionAt ? new Date(body.actionAt) : null
+    const actionAt = parsedActionAt && !Number.isNaN(parsedActionAt.getTime()) ? parsedActionAt : uploadedAt
     submission = await TaskSubmission.create({
       _id: submissionId,
       task: task._id,
@@ -205,7 +219,10 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
       startedAt: task.startedAt,
       resourceVerifiedAt: task.resourceVerifiedAt,
       qrResourceId: task.resource.resourceId,
-      submittedAt: new Date(),
+      submittedAt: uploadedAt,
+      clientRequestId,
+      actionAt,
+      uploadedAt,
       checklist,
       beforePhotos,
       afterPhotos,

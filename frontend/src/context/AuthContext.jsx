@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api.js'
 import { applyLanguage } from '../i18n.js'
+import { clearUserOfflineData } from '../lib/offlineDb.js'
 
 const AuthContext = createContext(null)
 
@@ -57,9 +58,13 @@ export function AuthProvider({ children }) {
   }, [])
 
   const logout = useCallback(async () => {
+    const currentId = user?.id
     await api.post('/auth/logout')
+    if (currentId) {
+      await clearUserOfflineData(currentId).catch(() => {})
+    }
     setUser(null)
-  }, [])
+  }, [user?.id])
 
   const updateUser = useCallback((nextUser) => setUser(nextUser), [])
 

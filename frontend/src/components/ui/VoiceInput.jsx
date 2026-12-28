@@ -43,6 +43,7 @@ function getFriendlyErrorMessage(code) {
 export default function VoiceInput({ onInsert, disabled = false }) {
   const { t, i18n } = useTranslation()
   const [supported] = useState(() => Boolean(getSpeechRecognition()))
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
   const [language, setLanguage] = useState(detectDefaultLanguage)
   const [phase, setPhase] = useState('idle') // idle | listening | review
   const [liveText, setLiveText] = useState('')
@@ -58,6 +59,17 @@ export default function VoiceInput({ onInsert, disabled = false }) {
       setLanguage(code === 'gu' ? 'gu-IN' : code === 'hi' ? 'hi-IN' : 'en-IN')
     }
   }, [i18n.language, phase])
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true)
+    const onOffline = () => setOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [])
 
   useEffect(() => () => {
     try {
@@ -196,7 +208,7 @@ export default function VoiceInput({ onInsert, disabled = false }) {
             variant="outline"
             size="sm"
             onClick={startListening}
-            disabled={disabled || !supported}
+            disabled={disabled || !supported || !online}
             className="voice-mic-btn"
             aria-label={t('voice.speak')}
           >
@@ -204,6 +216,12 @@ export default function VoiceInput({ onInsert, disabled = false }) {
           </Button>
         )}
       </div>
+
+      {!online && (
+        <p className="voice-input-note" role="status">
+          {t('voice.noInternet')}
+        </p>
+      )}
 
       {!supported && (
         <p className="voice-input-note" role="status">

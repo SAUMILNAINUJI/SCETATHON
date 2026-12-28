@@ -7,6 +7,8 @@ import Button from '../ui/Button.jsx'
 import Card from '../ui/Card.jsx'
 import Modal from '../ui/Modal.jsx'
 import { api, getApiError } from '../../lib/api.js'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { loadUserCache, saveUserCache } from '../../lib/offlineDb.js'
 
 const WorkerTaskDialog = lazy(() => import('./WorkerTaskDialog.jsx'))
 const ResourceQrScanner = lazy(() => import('./ResourceQrScanner.jsx'))
@@ -98,8 +100,10 @@ function ProgressRing({ done, total }) {
 }
 
 export default function WorkerTasksView() {
+  const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const [tasks, setTasks] = useState([])
+  const [lastUpdated, setLastUpdated] = useState('')
   const [tab, setTab] = useState('todo')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -130,16 +134,28 @@ export default function WorkerTasksView() {
     setError('')
     api.get('/tasks', { params: { page: 1, limit: 100 } })
       .then(({ data }) => {
-        if (active) setTasks(data.tasks || [])
+        if (!active) return
+        const list = data.tasks || []
+        setTasks(list)
+        const nowIso = new Date().toISOString()
+        setLastUpdated(nowIso)
+        if (user?.id) saveUserCache(user.id, 'worker-tasks', list).catch(() => {})
       })
-      .catch((requestError) => {
-        if (active) setError(getApiError(requestError))
+      .catch(async (requestError) => {
+        if (!active) return
+        const cached = user?.id ? await loadUserCache(user.id, 'worker-tasks').catch(() => null) : null
+        if (cached?.data) {
+          setTasks(cached.data)
+          setLastUpdated(cached.updatedAt)
+        } else {
+          setError(getApiError(requestError))
+        }
       })
       .finally(() => {
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [refreshKey])
+  }, [refreshKey, user?.id])
 
   const todayStats = useMemo(() => {
     const now = new Date()
@@ -183,6 +199,12 @@ export default function WorkerTasksView() {
   return (
     <div className="worker-simple-page">
       <ProgressRing done={todayStats.done} total={todayStats.total} />
+
+      {lastUpdated && (
+        <p className="offline-last-updated">
+          Last updated: {new Date(lastUpdated).toLocaleString()}
+        </p>
+      )}
 
       <div className="worker-tabs" role="tablist" aria-label="Task tabs">
         <button
