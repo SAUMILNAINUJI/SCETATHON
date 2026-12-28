@@ -43,6 +43,30 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: 24,
     },
+    mobile: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true,
+      match: /^[0-9]{10}$/,
+    },
+    mobileVerified: {
+      type: Boolean,
+      default: false,
+    },
+    otpHash: {
+      type: String,
+      select: false,
+    },
+    otpExpiresAt: {
+      type: Date,
+      select: false,
+    },
+    otpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
     preferredLanguage: {
       type: String,
       enum: SUPPORTED_LANGUAGES,

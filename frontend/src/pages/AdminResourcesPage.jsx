@@ -7,6 +7,7 @@ import {
   Edit3,
   Eye,
   Plus,
+  Printer,
   QrCode,
   Search,
   Trash2,
@@ -224,6 +225,9 @@ export default function AdminResourcesPage() {
   const [selected, setSelected] = useState(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
+  const [printSheetOpen, setPrintSheetOpen] = useState(false)
+  const [printItems, setPrintItems] = useState([])
+  const [printLoading, setPrintLoading] = useState(false)
   const [deletingId, setDeletingId] = useState('')
 
   useEffect(() => {
@@ -271,6 +275,25 @@ export default function AdminResourcesPage() {
     setQrOpen(true)
   }
 
+  async function openPrintSheet() {
+    setPrintSheetOpen(true)
+    setPrintLoading(true)
+    try {
+      const leafResources = treeResources.filter((item) => !['building', 'block', 'floor'].includes(item.type))
+      const results = await Promise.all(
+        leafResources.map(async (item) => {
+          const { data } = await api.get(`/admin/resources/${item._id}/qr`)
+          return { ...item, qrDataUrl: data.qrDataUrl, qrValue: data.qrValue }
+        }),
+      )
+      setPrintItems(results)
+    } catch (requestError) {
+      toast.error(getApiError(requestError))
+    } finally {
+      setPrintLoading(false)
+    }
+  }
+
   async function deleteResource(resource) {
     if (!window.confirm(`Delete “${resource.name}”? This cannot be undone.`)) return
     setDeletingId(resource._id)
@@ -290,7 +313,10 @@ export default function AdminResourcesPage() {
     <div className="admin-management-page">
       <div className="dashboard-welcome">
         <div><span className="section-kicker">CAMPUS OPERATIONS</span><h1>Campus resources</h1><p>Organize campus locations, cleaning frequencies and resource QR codes.</p></div>
-        <Button onClick={() => openEditor()}><Plus size={16} /> Add resource</Button>
+        <div className="resource-header-actions">
+          <Button variant="outline" onClick={openPrintSheet}><Printer size={16} /> Print all QRs</Button>
+          <Button onClick={() => openEditor()}><Plus size={16} /> Add resource</Button>
+        </div>
       </div>
       <Card className="admin-list-card">
         <div className="account-list-heading"><div><h2>Resource directory</h2><p>{pagination.total} resources · Hierarchical campus locations</p></div><Button variant="outline" size="sm" onClick={refresh} disabled={loading}>Refresh list</Button></div>
@@ -332,6 +358,28 @@ export default function AdminResourcesPage() {
       <ResourceForm open={editorOpen} onClose={() => setEditorOpen(false)} resource={editing} resources={treeResources} onSaved={refresh} />
       <ResourceDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} resource={selected} />
       <QrDialog open={qrOpen} onClose={() => setQrOpen(false)} resource={selected} />
+      <Modal open={printSheetOpen} onClose={() => setPrintSheetOpen(false)} title="Printable QR sheet" className="admin-modal qr-print-modal">
+        {printLoading ? (
+          <div className="table-state" role="status">Preparing QR codes…</div>
+        ) : printItems.length === 0 ? (
+          <div className="table-state">No rooms or washrooms found yet.</div>
+        ) : (
+          <>
+            <div className="qr-print-actions">
+              <Button onClick={() => window.print()}><Printer size={15} /> Print sheet</Button>
+            </div>
+            <div className="qr-print-grid">
+              {printItems.map((item) => (
+                <div key={item._id} className="qr-print-card">
+                  <img src={item.qrDataUrl} alt={`QR code for ${item.name}`} />
+                  <b>{item.name}</b>
+                  <small>{item.resourceId}</small>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </Modal>
     </div>
   )
 }

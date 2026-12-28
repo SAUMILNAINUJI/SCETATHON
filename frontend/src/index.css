@@ -2898,3 +2898,86 @@ h1, h2, h3, h4, h5, h6 {
 @media (max-width: 900px) {
   .offline-banner-stack { padding: 10px 14px 0; }
 }
+
+/* === Phase 9: SVG Campus Heatmap, Formula Popup & Printable QR Sheet === */
+
+.heatmap-card { padding: 22px; display: grid; gap: 16px; }
+.heatmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 13px;
+  color: #475569;
+  font-weight: 600;
+}
+.heatmap-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.heatmap-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+.heatmap-svg-wrap { width: 100%; overflow-x: auto; }
+.heatmap-svg { width: 100%; max-width: 720px; height: auto; display: block; margin: 0 auto; }
+.heatmap-block-group { cursor: pointer; transition: opacity 0.16s, transform 0.16s; }
+.heatmap-block-group:hover { opacity: 0.9; }
+.heatmap-block-group:focus-visible { outline: 3px solid #095C54; outline-offset: 2px; }
+
+.heatmap-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.heatmap-detail-grid > div {
+  padding: 12px;
+  border: 1px solid #DCEAE5;
+  border-radius: 12px;
+  background: #F6F9F8;
+  display: grid;
+  gap: 3px;
+}
+.heatmap-detail-grid span { font-size: 12px; color: #64748B; }
+.heatmap-detail-grid b { font-size: 18px; color: #0F2925; font-family: 'Poppins', sans-serif; }
+
+.formula-modal-body { display: grid; gap: 10px; font-size: 14px; color: #334155; }
+.formula-modal-body h3 { margin: 8px 0 0; font-size: 15px; color: #0F2925; }
+.formula-modal-body p { margin: 0; line-height: 1.6; }
+.formula-note { color: #64748B; font-size: 13px; }
+
+.resource-header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qr-print-modal { width: min(860px, 100%) !important; max-height: 88vh; overflow-y: auto; }
+.qr-print-actions { display: flex; justify-content: flex-end; margin: 12px 0; }
+.qr-print-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 14px;
+}
+.qr-print-card {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #DCEAE5;
+  border-radius: 12px;
+  background: #FFFFFF;
+  text-align: center;
+  break-inside: avoid;
+}
+.qr-print-card img { width: 130px; height: 130px; }
+.qr-print-card b { font-size: 13px; color: #0F2925; }
+.qr-print-card small { font-size: 12px; color: #64748B; }
+
+@media print {
+  .dashboard-sidebar,
+  .dashboard-topbar,
+  .qab-desktop,
+  .qab-mobile,
+  .offline-banner-stack,
+  .qr-print-actions,
+  .modal-heading button {
+    display: none !important;
+  }
+  .modal-backdrop { position: static; background: #fff; padding: 0; }
+  .qr-print-modal { box-shadow: none; border: 0; max-height: none; width: 100% !important; }
+}

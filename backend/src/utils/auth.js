@@ -41,6 +41,8 @@ export function publicUser(user) {
     id: user.id,
     fullName: user.fullName,
     email: user.email,
+    mobile: user.mobile || null,
+    mobileVerified: Boolean(user.mobileVerified),
     role: user.role,
     status: user.status,
     preferredLanguage: user.preferredLanguage || 'en',

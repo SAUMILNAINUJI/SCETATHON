@@ -9,7 +9,7 @@ import LanguageSwitcher from '../components/ui/LanguageSwitcher.jsx'
 import SelectField from '../components/ui/SelectField.jsx'
 import TextField from '../components/ui/TextField.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import { getApiError } from '../lib/api.js'
+import { api, getApiError } from '../lib/api.js'
 
 const signupRoles = [
   { value: 'student', label: 'Student' },
@@ -28,6 +28,8 @@ export default function AuthPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [otpStep, setOtpStep] = useState(null) // { mobile, demoOtp }
+  const [otpCode, setOtpCode] = useState('')
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -40,6 +42,17 @@ export default function AuthPage() {
     try {
       if (isSignup) {
         const result = await register(details)
+        const mobileVal = typeof details.mobile === 'string' ? details.mobile.trim() : ''
+        if (mobileVal && /^[0-9]{10}$/.test(mobileVal)) {
+          try {
+            const { data: otpData } = await api.post('/auth/request-otp', { mobile: mobileVal })
+            setOtpStep({ mobile: mobileVal, demoOtp: otpData.demoOtp || '', pending: result.status === 'pending' })
+            toast.success('OTP sent. Verify your mobile number.')
+            return
+          } catch {
+            // Proceed with normal signup flow if OTP step cannot run
+          }
+        }
         if (result.status === 'pending') {
           navigate('/login', {
             replace: true,
@@ -87,21 +100,64 @@ export default function AuthPage() {
           <p className="auth-intro">{isSignup ? t('auth.signUpIntro') : t('auth.signInIntro')}</p>
           {location.state?.notice && <div className="auth-notice" role="status">{location.state.notice}</div>}
           {error && <div className="auth-error" role="alert">{error}</div>}
+          {otpStep ? (
+            <form
+              className="auth-form"
+              onSubmit={async (event) => {
+                event.preventDefault()
+                setSubmitting(true)
+                setError('')
+                try {
+                  await api.post('/auth/verify-otp', { mobile: otpStep.mobile, otp: otpCode })
+                  toast.success('Mobile number verified.')
+                  if (otpStep.pending) {
+                    navigate('/login', { replace: true, state: { notice: t('auth.pendingNotice') } })
+                  } else {
+                    navigate('/app', { replace: true })
+                  }
+                } catch (requestError) {
+                  setError(getApiError(requestError))
+                } finally {
+                  setSubmitting(false)
+                }
+              }}
+            >
+              {otpStep.demoOtp && (
+                <div className="auth-notice" role="status">
+                  Demo OTP (local demo only): <strong>{otpStep.demoOtp}</strong>
+                </div>
+              )}
+              <TextField
+                label="Enter 6-digit OTP"
+                name="otp"
+                value={otpCode}
+                onChange={(event) => setOtpCode(event.target.value)}
+                pattern="[0-9]{6}"
+                maxLength={6}
+                placeholder="123456"
+                required
+              />
+              <Button className="auth-submit" type="submit" size="lg" disabled={submitting}>
+                {submitting ? t('auth.pleaseWait') : 'Verify OTP'} <ArrowRight size={17} />
+              </Button>
+            </form>
+          ) : (
           <form className="auth-form" onSubmit={handleSubmit}>
             {isSignup && (
               <>
-                <TextField label="Full name" name="fullName" placeholder="Your name" autoComplete="name" minLength={2} maxLength={100} required />
-                <SelectField label="Campus role" name="role" defaultValue="student" required>
+                <TextField label={t('auth.fullName')} name="fullName" placeholder="Your name" autoComplete="name" minLength={2} maxLength={100} required />
+                <TextField label="Mobile number (10 digits)" name="mobile" type="tel" pattern="[0-9]{10}" maxLength={10} placeholder="9876543210" autoComplete="tel" />
+                <SelectField label={t('auth.campusRole')} name="role" defaultValue="student" required>
                   {signupRoles.map((role) => <option value={role.value} key={role.value}>{role.label}</option>)}
                 </SelectField>
               </>
             )}
             <TextField
-              label="Email address"
+              label={isSignup ? t('auth.email') : 'Email or 10-digit mobile'}
               name="email"
-              type="email"
-              placeholder="you@scet.ac.in"
-              autoComplete="email"
+              type={isSignup ? 'email' : 'text'}
+              placeholder={isSignup ? 'you@scet.ac.in' : 'you@scet.ac.in or 9876543210'}
+              autoComplete="username"
               maxLength={254}
               required
             />
@@ -134,6 +190,7 @@ export default function AuthPage() {
               {submitting ? t('auth.pleaseWait') : isSignup ? t('auth.createAccount') : t('auth.signIn')} <ArrowRight size={17} />
             </Button>
           </form>
+          )}
           <p className="auth-switch">
             {isSignup ? t('auth.alreadyHaveAccount') : t('auth.newHere')}{' '}
             <Link to={isSignup ? '/login' : '/signup'}>{isSignup ? t('auth.signIn') : t('auth.createAccount')}</Link>

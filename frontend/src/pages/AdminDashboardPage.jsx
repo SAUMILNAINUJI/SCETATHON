@@ -28,6 +28,7 @@ import CountUp from '../components/ui/CountUp.jsx'
 import PageHeaderBand from '../components/ui/PageHeaderBand.jsx'
 import { api, getApiError } from '../lib/api.js'
 import TaskOverview from '../components/tasks/TaskOverview.jsx'
+import CampusHeatmap from '../components/analytics/CampusHeatmap.jsx'
 
 const metricDefinitions = [
   { key: 'totalResources', label: 'Campus resources', icon: Building2, tone: 'green', href: '/app/resources' },
@@ -124,6 +125,7 @@ export default function AdminDashboardPage() {
       <div className="admin-metrics-grid">
         {metricDefinitions.map((metric, index) => <MetricTile key={metric.key} metric={metric} value={dashboard.metrics[metric.key]} hero={index === 0} />)}
       </div>
+      <CampusHeatmap />
       <div className="admin-dashboard-panels">
         <Card className="admin-chart-card">
           <div className="panel-heading">

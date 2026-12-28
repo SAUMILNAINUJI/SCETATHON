@@ -1352,11 +1352,10 @@ test('analytics use scoped MongoDB records and export PDF and Excel reports', as
   assert.ok(hygiene)
   assert.equal(hygiene.averageVerifiedRating, 88)
   assert.ok(hygiene.hygieneScore >= 0 && hygiene.hygieneScore <= 100)
-  const expectedScore = Math.round((
-    40 * hygiene.completedCleaning / hygiene.totalScheduled
-      + 40 * hygiene.averageVerifiedRating / 100
-      + 20 * (1 - Math.min(hygiene.complaintCount / 5, 1))
-  ) * 10) / 10
+  const onTimeScore = 100 * Math.min(hygiene.completedCleaning / hygiene.totalScheduled, 1)
+  const ratingScore = Math.max(0, Math.min(hygiene.averageVerifiedRating, 100))
+  const complaintScore = Math.max(0, 100 - (20 * hygiene.complaintCount))
+  const expectedScore = Math.round(((0.40 * onTimeScore) + (0.30 * ratingScore) + (0.30 * complaintScore)) * 10) / 10
   assert.equal(hygiene.hygieneScore, expectedScore)
   assert.equal(analytics.resourceHygiene.find((item) => item.resourceId === unavailableResource.resourceId).hygieneScore, null)
   assert.ok(analytics.dailyTrend.some((item) => item.scheduled >= 1))

@@ -51,10 +51,20 @@ function mongoDate(format, field) {
 
 export function calculateHygieneScore({ scheduledTasks, completedTasks, averageVerifiedRating, complaintCount }) {
   if (!scheduledTasks || !Number.isFinite(averageVerifiedRating)) return null
-  const completionPoints = 40 * Math.min(completedTasks / scheduledTasks, 1)
-  const verificationPoints = 40 * Math.max(0, Math.min(averageVerifiedRating, 100)) / 100
-  const complaintPoints = 20 * (1 - Math.min(Math.max(complaintCount, 0) / 5, 1))
-  return round(completionPoints + verificationPoints + complaintPoints)
+  const onTimeScore = 100 * Math.min(completedTasks / scheduledTasks, 1)
+  const ratingScore = Math.max(0, Math.min(averageVerifiedRating, 100))
+  const complaintScore = Math.max(0, 100 - (20 * Math.max(complaintCount, 0)))
+  return round((0.40 * onTimeScore) + (0.30 * ratingScore) + (0.30 * complaintScore))
+}
+
+export function calculateStaffScore({ onTimeRate, firstTimeApprovalRate, averageRating }) {
+  if (!Number.isFinite(onTimeRate) || !Number.isFinite(firstTimeApprovalRate) || !Number.isFinite(averageRating)) {
+    return null
+  }
+  const onTime = Math.max(0, Math.min(onTimeRate, 100))
+  const firstTime = Math.max(0, Math.min(firstTimeApprovalRate, 100))
+  const rating = Math.max(0, Math.min(averageRating, 100))
+  return round((0.50 * onTime) + (0.30 * firstTime) + (0.20 * rating))
 }
 
 function resourceMetricsFor(resource, taskMetrics, recordMetrics, complaintMetrics) {
