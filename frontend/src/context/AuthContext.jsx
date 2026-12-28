@@ -50,7 +50,7 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async (details) => {
     const { data } = await api.post('/auth/register', details)
-    if (data.user.status === 'active') {
+    if (data.status === 'ok' && data.user?.status === 'active') {
       setUser(data.user)
       setSessionError('')
     }

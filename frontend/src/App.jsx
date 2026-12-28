@@ -41,8 +41,12 @@ function ProtectedRoute({ children, roles }) {
 
 function PublicRoute({ children }) {
   const { user, loading } = useAuth()
+  const location = useLocation()
   if (loading) return <LoadingPage />
-  return user ? <Navigate to="/app" replace /> : children
+  const from = typeof location.state?.from === 'string' && location.state.from.startsWith('/')
+    ? location.state.from
+    : '/app'
+  return user ? <Navigate to={from} replace /> : children
 }
 
 function ReportRedirect() {

@@ -24,12 +24,13 @@ export default function AuthPage() {
   const isSignup = useLocation().pathname === '/signup'
   const location = useLocation()
   const navigate = useNavigate()
-  const { login, register } = useAuth()
+  const { login, register, updateUser } = useAuth()
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [otpStep, setOtpStep] = useState(null) // { mobile, demoOtp }
+  const [otpStep, setOtpStep] = useState(null) // { mobile, demoOtp, pending }
   const [otpCode, setOtpCode] = useState('')
+  const [resendingOtp, setResendingOtp] = useState(false)
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -43,15 +44,15 @@ export default function AuthPage() {
       if (isSignup) {
         const result = await register(details)
         const mobileVal = typeof details.mobile === 'string' ? details.mobile.trim() : ''
-        if (mobileVal && /^[0-9]{10}$/.test(mobileVal)) {
-          try {
-            const { data: otpData } = await api.post('/auth/request-otp', { mobile: mobileVal })
-            setOtpStep({ mobile: mobileVal, demoOtp: otpData.demoOtp || '', pending: result.status === 'pending' })
-            toast.success('OTP sent. Verify your mobile number.')
-            return
-          } catch {
-            // Proceed with normal signup flow if OTP step cannot run
-          }
+        if (result.status === 'otp-required' || (mobileVal && /^[0-9]{10}$/.test(mobileVal))) {
+          const { data: otpData } = await api.post('/auth/request-otp', { mobile: mobileVal })
+          setOtpStep({
+            mobile: mobileVal,
+            demoOtp: otpData.demoOtp || '',
+            pending: result.user?.status === 'pending',
+          })
+          toast.success('OTP sent. Verify your mobile number.')
+          return
         }
         if (result.status === 'pending') {
           navigate('/login', {
@@ -61,7 +62,7 @@ export default function AuthPage() {
           return
         }
         toast.success('Your account is ready.')
-        navigate('/app', { replace: true })
+        navigate(location.state?.from || '/app', { replace: true })
       } else {
         await login(details)
         toast.success('Welcome to i-Swachh SCET.')
@@ -108,12 +109,13 @@ export default function AuthPage() {
                 setSubmitting(true)
                 setError('')
                 try {
-                  await api.post('/auth/verify-otp', { mobile: otpStep.mobile, otp: otpCode })
+                  const { data: verified } = await api.post('/auth/verify-otp', { mobile: otpStep.mobile, otp: otpCode })
                   toast.success('Mobile number verified.')
-                  if (otpStep.pending) {
+                  if (otpStep.pending || verified.user?.status !== 'active') {
                     navigate('/login', { replace: true, state: { notice: t('auth.pendingNotice') } })
                   } else {
-                    navigate('/app', { replace: true })
+                    updateUser(verified.user)
+                    navigate(location.state?.from || '/app', { replace: true })
                   }
                 } catch (requestError) {
                   setError(getApiError(requestError))
@@ -139,6 +141,27 @@ export default function AuthPage() {
               />
               <Button className="auth-submit" type="submit" size="lg" disabled={submitting}>
                 {submitting ? t('auth.pleaseWait') : 'Verify OTP'} <ArrowRight size={17} />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={resendingOtp || submitting}
+                onClick={async () => {
+                  setResendingOtp(true)
+                  setError('')
+                  try {
+                    const { data: otpData } = await api.post('/auth/request-otp', { mobile: otpStep.mobile })
+                    setOtpStep((prev) => ({ ...prev, demoOtp: otpData.demoOtp || '' }))
+                    setOtpCode('')
+                    toast.success('A new OTP has been sent.')
+                  } catch (requestError) {
+                    setError(getApiError(requestError))
+                  } finally {
+                    setResendingOtp(false)
+                  }
+                }}
+              >
+                {resendingOtp ? 'Sending…' : 'Resend OTP'}
               </Button>
             </form>
           ) : (
@@ -193,7 +216,7 @@ export default function AuthPage() {
           )}
           <p className="auth-switch">
             {isSignup ? t('auth.alreadyHaveAccount') : t('auth.newHere')}{' '}
-            <Link to={isSignup ? '/login' : '/signup'}>{isSignup ? t('auth.signIn') : t('auth.createAccount')}</Link>
+            <Link to={isSignup ? '/login' : '/signup'} state={location.state}>{isSignup ? t('auth.signIn') : t('auth.createAccount')}</Link>
           </p>
           <div className="auth-secure-note"><Mail size={14} /> {t('auth.secureNote')}</div>
         </div>
