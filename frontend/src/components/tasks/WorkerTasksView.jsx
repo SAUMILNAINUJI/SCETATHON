@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Clock3, MapPin, Play, RotateCcw } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -65,6 +66,7 @@ function extractScannedCode(value) {
 }
 
 function ProgressRing({ done, total }) {
+  const { t } = useTranslation()
   const radius = 38
   const circumference = 2 * Math.PI * radius
   const ratio = total > 0 ? Math.min(1, done / total) : 0
@@ -91,15 +93,16 @@ function ProgressRing({ done, total }) {
         <span className="worker-ring-value">{Math.round(ratio * 100)}%</span>
       </div>
       <div className="worker-progress-copy">
-        <span className="section-kicker">Today</span>
-        <h1>{done} of {total} done today</h1>
-        <p>{total === 0 ? 'No tasks scheduled for today yet.' : done >= total ? 'All scheduled work for today is complete.' : 'Start with the top urgent task.'}</p>
+        <span className="section-kicker">{t('worker.today')}</span>
+        <h1>{t('worker.doneToday', { done, total })}</h1>
+        <p>{total === 0 ? t('worker.emptyTodo') : done >= total ? t('status.completed') : t('worker.urgent')}</p>
       </div>
     </div>
   )
 }
 
 export default function WorkerTasksView() {
+  const { t } = useTranslation()
   const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const [tasks, setTasks] = useState([])
@@ -214,7 +217,7 @@ export default function WorkerTasksView() {
           className={`worker-tab ${tab === 'todo' ? 'worker-tab-active' : ''}`}
           onClick={() => setTab('todo')}
         >
-          To do <span className="worker-tab-count">{buckets.todo.length}</span>
+          {t('nav.todo')} <span className="worker-tab-count">{buckets.todo.length}</span>
         </button>
         <button
           type="button"
@@ -223,7 +226,7 @@ export default function WorkerTasksView() {
           className={`worker-tab ${tab === 'done' ? 'worker-tab-active' : ''}`}
           onClick={() => setTab('done')}
         >
-          Done <span className="worker-tab-count">{buckets.done.length}</span>
+          {t('nav.done')} <span className="worker-tab-count">{buckets.done.length}</span>
         </button>
         <button
           type="button"
@@ -232,7 +235,7 @@ export default function WorkerTasksView() {
           className={`worker-tab ${tab === 'sent-back' ? 'worker-tab-active' : ''}`}
           onClick={() => setTab('sent-back')}
         >
-          Sent back <span className="worker-tab-count">{buckets.sentBack.length}</span>
+          {t('nav.sentBack')} <span className="worker-tab-count">{buckets.sentBack.length}</span>
         </button>
       </div>
 
@@ -276,9 +279,9 @@ export default function WorkerTasksView() {
               >
                 <div className="worker-simple-card-top">
                   <div className="worker-simple-badges">
-                    {!isDone && <Badge tone={priority.tone}>{priority.label}</Badge>}
-                    {task.complaint && <Badge tone="warning">Complaint</Badge>}
-                    {isDone && <Badge tone="success">Done</Badge>}
+                    {!isDone && <Badge tone={priority.tone}>{t(`worker.${priority.label.toLowerCase()}`)}</Badge>}
+                    {task.complaint && <Badge tone="warning">{t('worker.complaintTag')}</Badge>}
+                    {isDone && <Badge tone="success">{t('nav.done')}</Badge>}
                   </div>
                   <span className="worker-simple-due">
                     <Clock3 size={13} />
@@ -306,7 +309,7 @@ export default function WorkerTasksView() {
                     onClick={() => setActiveTask(task)}
                   >
                     <Play size={16} />
-                    {task.status === 'in-progress' ? 'Continue' : task.status === 'pending-verification' ? 'View' : 'Start'}
+                    {task.status === 'in-progress' ? t('worker.continue') : task.status === 'pending-verification' ? t('worker.view') : t('worker.start')}
                   </Button>
                 )}
               </article>
