@@ -6,7 +6,7 @@ const upload = multer({
   limits: {
     fileSize: 4 * 1024 * 1024,
     files: 3,
-    fields: 3,
+    fields: 8,
     fieldSize: 12 * 1024,
   },
   fileFilter(req, file, callback) {

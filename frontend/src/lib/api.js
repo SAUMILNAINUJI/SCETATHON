@@ -9,8 +9,9 @@ export const api = axios.create({
 
 export function getApiError(error) {
   const code = error.response?.data?.code
-  if (code && i18n.exists(`errors.${code}`)) {
+  const message = error.response?.data?.message
+  if (code && code !== 'REQUEST_FAILED' && i18n.exists(`errors.${code}`)) {
     return i18n.t(`errors.${code}`)
   }
-  return error.response?.data?.message || i18n.t('errors.REQUEST_FAILED')
+  return message || i18n.t('errors.REQUEST_FAILED')
 }

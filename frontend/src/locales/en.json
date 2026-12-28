@@ -224,6 +224,7 @@
     "PROFILE_EMPTY_UPDATE": "Provide a name or preferred language to update.",
     "UPLOAD_TOO_LARGE": "Each uploaded photo must be 4 MB or smaller.",
     "UPLOAD_TOO_MANY": "The upload contains too many photos.",
+    "UPLOAD_TOO_MANY_FIELDS": "The form contains too many fields.",
     "DUPLICATE_ENTRY": "This record already exists.",
     "SERVER_ERROR": "An unexpected server error occurred.",
     "REQUEST_FAILED": "We could not complete that request. Please try again."
