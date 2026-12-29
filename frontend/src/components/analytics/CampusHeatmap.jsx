@@ -6,10 +6,10 @@ import Modal from '../ui/Modal.jsx'
 import { api } from '../../lib/api.js'
 
 function scoreColor(score) {
-  if (score == null) return { fill: '#94A3B8', text: '#FFFFFF', label: 'No data' }
-  if (score >= 80) return { fill: '#10B981', text: '#0F2925', label: 'Good (80+)' }
-  if (score >= 50) return { fill: '#F59E0B', text: '#0F172A', label: 'Fair (50–79)' }
-  return { fill: '#B91C1C', text: '#FFFFFF', label: 'Needs attention (<50)' }
+  if (score == null) return { fill: '#F1F5F9', stroke: '#CBD5E1', text: '#475569', label: 'No data' }
+  if (score >= 80) return { fill: '#ECFDF5', stroke: '#6EE7B7', text: '#065F46', label: 'Good (80+)' }
+  if (score >= 50) return { fill: '#FFFBEB', stroke: '#FCD34D', text: '#92400E', label: 'Fair (50–79)' }
+  return { fill: '#FEF2F2', stroke: '#FCA5A5', text: '#991B1B', label: 'Needs attention (<50)' }
 }
 
 export default function CampusHeatmap() {
@@ -43,7 +43,6 @@ export default function CampusHeatmap() {
     <Card className="heatmap-card card-fade-up">
       <div className="panel-heading">
         <div>
-          <span className="panel-eyebrow">CAMPUS HYGIENE MAP</span>
           <h2>Block heatmap</h2>
         </div>
         <Button variant="outline" size="sm" onClick={() => setShowFormula(true)}>
@@ -52,10 +51,10 @@ export default function CampusHeatmap() {
       </div>
 
       <div className="heatmap-legend" aria-label="Heatmap legend">
-        <span><i style={{ background: '#10B981' }} /> 80+ Good</span>
-        <span><i style={{ background: '#F59E0B' }} /> 50–79 Fair</span>
-        <span><i style={{ background: '#B91C1C' }} /> &lt;50 Needs attention</span>
-        <span><i style={{ background: '#94A3B8' }} /> No data</span>
+        <span><i style={{ background: '#059669' }} /> 80+ Good</span>
+        <span><i style={{ background: '#D97706' }} /> 50–79 Fair</span>
+        <span><i style={{ background: '#DC2626' }} /> &lt;50 Needs attention</span>
+        <span><i style={{ background: '#CBD5E1' }} /> No data</span>
       </div>
 
       {loading ? (
@@ -96,8 +95,10 @@ export default function CampusHeatmap() {
                     y={y}
                     width={tileW}
                     height={tileH}
-                    rx={16}
+                    rx={10}
                     fill={style.fill}
+                    stroke={style.stroke}
+                    strokeWidth={1.5}
                   />
                   <text
                     x={x + tileW / 2}

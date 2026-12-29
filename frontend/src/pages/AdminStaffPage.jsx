@@ -243,17 +243,35 @@ export default function AdminStaffPage() {
   return (
     <div className="admin-management-page">
       <div className="dashboard-welcome">
-        <div><span className="section-kicker">CAMPUS OPERATIONS</span><h1>Staff management</h1><p>Manage workers, contractors and supervisors, their campus assignments and performance.</p></div>
+        <div><h1>Staff management</h1></div>
         <Button onClick={() => openEditor()}><Users size={16} /> Add staff</Button>
       </div>
       <div className="staff-summary-row">
-        <Card className="staff-summary-card"><span className="staff-summary-icon staff-summary-green"><HardHat size={17} /></span><div><b>{staffCounts.worker}</b><small>Total workers</small></div></Card>
-        <Card className="staff-summary-card"><span className="staff-summary-icon staff-summary-teal"><Users size={17} /></span><div><b>{staffCounts.contractor}</b><small>Total contractors</small></div></Card>
-        <Card className="staff-summary-card"><span className="staff-summary-icon staff-summary-blue"><ShieldCheck size={17} /></span><div><b>{staffCounts.supervisor}</b><small>Total supervisors</small></div></Card>
+        <Card className="kpi-card">
+          <div className="kpi-card-head">
+            <span className="kpi-card-label">Total workers</span>
+            <span className="kpi-card-icon kpi-icon-green"><HardHat size={17} strokeWidth={2.1} /></span>
+          </div>
+          <div className="kpi-card-body"><strong className="kpi-card-value">{staffCounts.worker}</strong></div>
+        </Card>
+        <Card className="kpi-card">
+          <div className="kpi-card-head">
+            <span className="kpi-card-label">Total contractors</span>
+            <span className="kpi-card-icon kpi-icon-teal"><Users size={17} strokeWidth={2.1} /></span>
+          </div>
+          <div className="kpi-card-body"><strong className="kpi-card-value">{staffCounts.contractor}</strong></div>
+        </Card>
+        <Card className="kpi-card">
+          <div className="kpi-card-head">
+            <span className="kpi-card-label">Total supervisors</span>
+            <span className="kpi-card-icon kpi-icon-blue"><ShieldCheck size={17} strokeWidth={2.1} /></span>
+          </div>
+          <div className="kpi-card-body"><strong className="kpi-card-value">{staffCounts.supervisor}</strong></div>
+        </Card>
       </div>
       <StaffImportPanel onImported={refresh} />
       <Card className="admin-list-card">
-        <div className="account-list-heading"><div><h2>Campus staff</h2><p>{pagination.total} staff accounts · Contractors can have multiple campus areas</p></div><Button variant="outline" size="sm" onClick={refresh} disabled={loading}>Refresh list</Button></div>
+        <div className="account-list-heading"><div><h2>Campus staff</h2><p>{pagination.total} staff accounts</p></div><Button variant="outline" size="sm" onClick={refresh} disabled={loading}>Refresh</Button></div>
         <div className="admin-filters">
           <label className="account-search"><Search size={16} /><input aria-label="Search staff" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search name, email or employee ID" />{search && <button type="button" aria-label="Clear search" onClick={() => { setSearch(''); setPage(1) }}><X size={14} /></button>}</label>
           <SelectField label="Filter by role" aria-label="Filter by role" value={roleFilter} onChange={(event) => { setRoleFilter(event.target.value); setPage(1) }}><option value="all">All roles</option>{staffRoles.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</SelectField>
@@ -284,7 +302,6 @@ export default function AdminStaffPage() {
           </div>
         )}
         <div className="admin-pagination"><span>Showing {pagination.total ? (page - 1) * 10 + 1 : 0}–{Math.min(page * 10, pagination.total)} of {pagination.total}</span><div><Button variant="outline" size="sm" aria-label="Previous page" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}><ChevronLeft size={15} /> Previous</Button><span>Page {page} of {Math.max(pagination.pages, 1)}</span><Button variant="outline" size="sm" aria-label="Next page" onClick={() => setPage((value) => Math.min(pagination.pages, value + 1))} disabled={page >= pagination.pages || loading}>Next <ChevronRight size={15} /></Button></div></div>
-        <div className="account-list-foot"><ShieldCheck size={14} /> Staff account creation, assignments and status changes are validated by the campus server.</div>
       </Card>
       <StaffForm open={editorOpen} onClose={() => setEditorOpen(false)} staff={editing} areas={areas} contractors={contractors} onSaved={refresh} />
       <PerformanceDialog open={performanceOpen} onClose={() => setPerformanceOpen(false)} staff={performanceStaff} />

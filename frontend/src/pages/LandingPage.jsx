@@ -1,17 +1,18 @@
-import { motion } from 'framer-motion'
 import {
-  ArrowDown,
   ArrowRight,
-  ArrowUpRight,
-  Check,
+  BadgeCheck,
+  BarChart3,
+  Building2,
+  CalendarClock,
+  CheckCircle2,
   ClipboardCheck,
-  HeartHandshake,
-  Leaf,
+  FileSpreadsheet,
+  GraduationCap,
+  HardHat,
   Menu,
-  Recycle,
+  QrCode,
   ShieldCheck,
-  Sparkles,
-  Waves,
+  X,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,22 +20,58 @@ import Brand from '../components/Brand.jsx'
 import Button from '../components/ui/Button.jsx'
 import LanguageSwitcher from '../components/ui/LanguageSwitcher.jsx'
 
-const principles = [
+const features = [
+  {
+    icon: QrCode,
+    title: 'QR-verified cleaning',
+    text: 'Workers scan location QR codes before starting and submit before/after photo proof.',
+    tone: 'emerald',
+  },
+  {
+    icon: CalendarClock,
+    title: 'Recurring schedules',
+    text: 'Configure daily, weekly, or custom cleaning frequencies with automated task generation.',
+    tone: 'teal',
+  },
   {
     icon: ClipboardCheck,
-    title: 'One connected campus',
-    text: 'A shared foundation for healthier spaces, better visibility, and accountable care.',
+    title: 'Complaint tracking',
+    text: 'Students and faculty report issues with photos and track status through resolution.',
+    tone: 'blue',
   },
   {
-    icon: HeartHandshake,
-    title: 'People at the centre',
-    text: 'Designed to bring students and campus teams together around everyday wellbeing.',
+    icon: ShieldCheck,
+    title: 'Supervisor verification',
+    text: 'Approve, reject, or request re-cleans with a permanent audit trail per location.',
+    tone: 'emerald',
   },
   {
-    icon: Recycle,
-    title: 'Built for a better tomorrow',
-    text: 'A thoughtful step towards cleaner habits and more sustainable campus living.',
+    icon: BarChart3,
+    title: 'Hygiene heatmap',
+    text: 'Monitor live 0–100 cleanliness scores across buildings, blocks, and facilities.',
+    tone: 'teal',
   },
+  {
+    icon: FileSpreadsheet,
+    title: 'PDF & Excel exports',
+    text: 'Generate operational, complaint, and staff performance reports in one click.',
+    tone: 'blue',
+  },
+]
+
+const roleCards = [
+  { icon: ShieldCheck, role: 'Admin', summary: 'Resources, schedules, staff & reports' },
+  { icon: ClipboardCheck, role: 'Supervisor', summary: 'Verify submissions & audit history' },
+  { icon: Building2, role: 'Contractor', summary: 'Assign workers & track team output' },
+  { icon: HardHat, role: 'Worker', summary: 'Scan QR, clean & upload photo proof' },
+  { icon: GraduationCap, role: 'Student', summary: 'Report issues & rate resolutions' },
+  { icon: BadgeCheck, role: 'Faculty', summary: 'Flag classroom & lab hygiene needs' },
+]
+
+const previewBlocks = [
+  { name: 'Academic Block A', score: 92, tone: 'good' },
+  { name: 'Computer Lab 102', score: 88, tone: 'good' },
+  { name: 'Student Centre', score: 74, tone: 'fair' },
 ]
 
 export default function LandingPage({ onLogin, onSignup, onExplore }) {
@@ -42,9 +79,9 @@ export default function LandingPage({ onLogin, onSignup, onExplore }) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <main>
-      <header className="site-header">
-        <div className="container nav-inner">
+    <main className="landing-v2">
+      <header className="site-header-v2">
+        <div className="landing-container nav-inner-v2">
           <a className="brand-link" href="#home" aria-label="i-Swachh SCET home"><Brand /></a>
           <button
             className="mobile-menu-button"
@@ -53,125 +90,155 @@ export default function LandingPage({ onLogin, onSignup, onExplore }) {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen(!menuOpen)}
           >
-            <Menu size={21} />
+            {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
-          <nav className={`site-nav ${menuOpen ? 'site-nav-open' : ''}`} aria-label="Main navigation">
-            <a href="#features" onClick={() => setMenuOpen(false)}>{t('landing.ourApproach')}</a>
-            <a href="#impact" onClick={() => setMenuOpen(false)}>{t('landing.why')}</a>
+          <nav className={`site-nav-v2 ${menuOpen ? 'site-nav-v2-open' : ''}`} aria-label="Main navigation">
+            <a href="#features" onClick={() => setMenuOpen(false)}>Features</a>
+            <a href="#roles" onClick={() => setMenuOpen(false)}>Roles</a>
             <LanguageSwitcher compact />
-            <button className="nav-login" type="button" onClick={onLogin}>{t('landing.login')}</button>
-            <Button size="sm" onClick={onSignup}>{t('landing.getStarted')} <ArrowRight size={15} /></Button>
+            <button className="nav-login-v2" type="button" onClick={onLogin}>{t('landing.login')}</button>
+            <Button size="sm" onClick={onSignup}>{t('landing.getStarted')} <ArrowRight size={14} /></Button>
           </nav>
         </div>
       </header>
 
-      <section className="hero-section" id="home">
-        <div className="hero-orb hero-orb-one" />
-        <div className="hero-orb hero-orb-two" />
-        <div className="container hero-grid">
-          <motion.div
-            className="hero-copy"
-            initial={{ opacity: 0, y: 22 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65 }}
-          >
-            <span className="eyebrow"><span className="eyebrow-dot" /> {t('landing.eyebrow')}</span>
-            <h1>{t('landing.headline')}</h1>
-            <p className="hero-description">
-              {t('landing.description')}
+      <section className="hero-v2" id="home">
+        <div className="hero-grid-bg" aria-hidden="true" />
+        <div className="landing-container hero-v2-grid">
+          <div className="hero-v2-copy">
+            <h1>Campus hygiene, managed clearly.</h1>
+            <p>
+              Track cleaning schedules, verify work with QR and photos, and resolve complaints across SCET in one place.
             </p>
-            <div className="hero-actions">
-              <Button size="lg" onClick={onExplore}>{t('landing.exploreDemo')} <ArrowRight size={17} /></Button>
-              <a className="text-link" href="#features">{t('landing.discoverApproach')} <ArrowDown size={15} /></a>
+            <div className="hero-v2-actions">
+              <Button size="lg" onClick={onExplore}>
+                Open workspace <ArrowRight size={16} />
+              </Button>
+              <Button size="lg" variant="outline" onClick={onLogin}>
+                {t('landing.login')}
+              </Button>
             </div>
-            <div className="hero-note">
-              <span className="note-icon"><ShieldCheck size={16} /></span>
-              <span>{t('landing.designedFor')}</span>
+            <div className="hero-v2-stats">
+              <div><strong>6</strong><span>Campus roles</span></div>
+              <div><strong>QR + Photo</strong><span>Task verification</span></div>
+              <div><strong>Real-time</strong><span>Hygiene scores</span></div>
             </div>
-          </motion.div>
-
-          <motion.div
-            className="hero-art-wrap"
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.15 }}
-          >
-            <div className="hero-art">
-              <div className="art-sun" />
-              <div className="art-cloud cloud-one" />
-              <div className="art-cloud cloud-two" />
-              <div className="art-building building-back"><span /><span /><span /><span /></div>
-              <div className="art-building building-front"><span /><span /><span /><span /><span /><span /></div>
-              <div className="art-ground" />
-              <div className="art-tree tree-one"><i /><b /></div>
-              <div className="art-tree tree-two"><i /><b /></div>
-              <div className="art-path" />
-              <div className="art-chip chip-top"><span className="chip-icon"><Sparkles size={15} /></span><span><b>Campus care</b><small>Starts with all of us</small></span></div>
-              <div className="art-chip chip-bottom"><span className="chip-icon chip-icon-teal"><Waves size={16} /></span><span><b>Live mindfully</b><small>Leave a lighter footprint</small></span></div>
-              <span className="art-sprout"><Leaf size={36} /></span>
-            </div>
-            <span className="art-caption"><span /> A brighter, greener SCET</span>
-          </motion.div>
-        </div>
-        <div className="hero-bottom container">
-          <span>OUR SHARED COMMITMENT</span>
-          <span className="bottom-line" />
-          <span>HEALTH · HYGIENE · COMMUNITY</span>
-        </div>
-      </section>
-
-      <section className="approach-section section-pad" id="features">
-        <div className="container">
-          <div className="section-heading">
-            <span className="section-kicker">A thoughtful beginning</span>
-            <h2>Small daily care.<br /><span>Lasting campus change.</span></h2>
-            <p>Wellbeing is built into the spaces we share. i-Swachh brings that belief to life with a campus-first approach.</p>
           </div>
-          <div className="principle-grid">
-            {principles.map((principle, index) => (
-              <motion.article
-                className="principle-card"
-                key={principle.title}
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.25 }}
-                transition={{ duration: 0.45, delay: index * 0.1 }}
-              >
-                <span className="principle-icon"><principle.icon size={21} /></span>
-                <span className="principle-index">0{index + 1}</span>
-                <h3>{principle.title}</h3>
-                <p>{principle.text}</p>
-                <span className="principle-arrow"><ArrowUpRight size={17} /></span>
-              </motion.article>
-            ))}
+
+          <div className="hero-preview-shell" aria-hidden="true">
+            <div className="hero-preview-card">
+              <div className="preview-window-bar">
+                <div className="preview-dots"><i /><i /><i /></div>
+                <span>i-Swachh SCET · Dashboard</span>
+                <span className="preview-live-pill"><b /> Live</span>
+              </div>
+              <div className="preview-kpi-row">
+                <div className="preview-kpi">
+                  <small>Hygiene score</small>
+                  <strong>91%</strong>
+                </div>
+                <div className="preview-kpi">
+                  <small>Tasks done</small>
+                  <strong>42</strong>
+                </div>
+                <div className="preview-kpi">
+                  <small>Open reports</small>
+                  <strong>2</strong>
+                </div>
+              </div>
+              <div className="preview-section">
+                <div className="preview-section-title">Block cleanliness</div>
+                <div className="preview-bars">
+                  {previewBlocks.map((block) => (
+                    <div className="preview-bar-row" key={block.name}>
+                      <div>
+                        <span>{block.name}</span>
+                        <b>{block.score}%</b>
+                      </div>
+                      <div className="preview-track">
+                        <i className={`preview-fill-${block.tone}`} style={{ width: `${block.score}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="preview-activity">
+                <CheckCircle2 size={15} />
+                <span>Ground floor washroom verified · QR SCET-WSH-A-G-01</span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="impact-section" id="impact">
-        <div className="container impact-grid">
-          <div className="impact-visual">
-            <div className="impact-circle circle-outer" />
-            <div className="impact-circle circle-middle" />
-            <div className="impact-circle circle-inner"><Leaf size={46} /></div>
-            <span className="impact-petal petal-a"><Check size={18} /></span>
-            <span className="impact-petal petal-b"><Waves size={18} /></span>
-            <span className="impact-petal petal-c"><HeartHandshake size={18} /></span>
+      <section className="landing-section" id="features">
+        <div className="landing-container">
+          <div className="landing-section-head">
+            <h2>Core capabilities</h2>
           </div>
-          <div className="impact-copy">
-            <span className="section-kicker">Designed for our campus</span>
-            <h2>A little more care<br />goes a <span>long way.</span></h2>
-            <p>Because a welcoming campus isn't just where we learn — it's a place we look after, together. This foundation is the first step towards making that shared vision visible.</p>
-            <Button variant="outline" onClick={onExplore}>Preview the experience <ArrowRight size={16} /></Button>
+          <div className="features-grid-v2">
+            {features.map((feature) => {
+              const Icon = feature.icon
+              return (
+                <article className="feature-card-v2" key={feature.title}>
+                  <span className={`feature-icon-v2 ql-tone-${feature.tone}`}>
+                    <Icon size={19} />
+                  </span>
+                  <h3>{feature.title}</h3>
+                  <p>{feature.text}</p>
+                </article>
+              )
+            })}
           </div>
         </div>
       </section>
 
-      <footer className="site-footer">
-        <div className="container footer-inner">
+      <section className="landing-section landing-section-alt" id="roles">
+        <div className="landing-container">
+          <div className="landing-section-head landing-section-head-row">
+            <h2>Built for every campus role</h2>
+            <Button variant="outline" size="sm" onClick={onLogin}>
+              Quick login <ArrowRight size={14} />
+            </Button>
+          </div>
+          <div className="roles-grid-v2">
+            {roleCards.map((item) => {
+              const Icon = item.icon
+              return (
+                <button
+                  type="button"
+                  className="role-card-v2"
+                  key={item.role}
+                  onClick={onLogin}
+                >
+                  <span className="role-card-icon-v2"><Icon size={18} /></span>
+                  <span>
+                    <b>{item.role}</b>
+                    <small>{item.summary}</small>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      <footer className="site-footer-v2">
+        <div className="landing-container footer-inner-v2">
           <Brand inverse />
-          <span>Made for a cleaner, kinder campus.</span>
-          <button type="button" className="footer-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Back to top ↑</button>
+          <div className="footer-links-v2">
+            <a href="#home">Home</a>
+            <a href="#features">Features</a>
+            <a href="#roles">Roles</a>
+            <button type="button" onClick={onLogin}>Log in</button>
+          </div>
+          <button
+            type="button"
+            className="footer-top-v2"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          >
+            Back to top ↑
+          </button>
         </div>
       </footer>
     </main>

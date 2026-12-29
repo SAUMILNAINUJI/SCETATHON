@@ -167,10 +167,16 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
     }
   }
 
+  const stageRaw = typeof body.stage === 'string' ? body.stage.trim().toLowerCase() : 'after'
+  if (!['before', 'during', 'after'].includes(stageRaw)) {
+    return failure(400, 'Choose a valid evidence stage: before, during, or after.')
+  }
+  const stage = stageRaw
+
   const task = await CleaningTask.findOne({
     _id: taskId,
     assignedWorker: worker._id,
-    status: 'in-progress',
+    status: { $in: ['in-progress', 'pending-verification'] },
     resourceVerifiedAt: { $exists: true },
     startedAt: { $exists: true },
   }).populate('resource', 'resourceId')
@@ -179,7 +185,7 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
   if ((isComplaintTask ? beforeFiles.length > 2 : beforeFiles.length < 1 || beforeFiles.length > 2)
     || afterFiles.length < 1 || afterFiles.length > 2) {
     return failure(400, isComplaintTask
-      ? 'Upload one or two after-cleaning photos for this complaint task.'
+      ? 'Upload one or two evidence photos for this task.'
       : 'Upload one or two before-cleaning photos and one or two after-cleaning photos.')
   }
   if (![...beforeFiles, ...afterFiles].every(isSupportedImage)) {
@@ -189,7 +195,7 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
   const attempt = await TaskSubmission.countDocuments({ task: task._id }) + 1
   const submissionId = new mongoose.Types.ObjectId()
   const storedPaths = []
-  const toPhotoDocuments = async (photos) => Promise.all(photos.map(async (file) => {
+  const toPhotoDocuments = async (photos, photoStage) => Promise.all(photos.map(async (file) => {
     const filename = `${randomUUID()}${imageExtension(file.mimetype)}`
     const diskPath = path.join(cleaningUploadsDirectory, filename)
     await writeFile(diskPath, file.buffer, { flag: 'wx' })
@@ -199,6 +205,7 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
       path: photoPath(submissionId, filename),
       mimeType: file.mimetype,
       size: file.size,
+      stage: photoStage,
     }
   }))
 
@@ -206,8 +213,8 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
   let updatedTask
   try {
     await mkdir(cleaningUploadsDirectory, { recursive: true })
-    const beforePhotos = await toPhotoDocuments(beforeFiles)
-    const afterPhotos = await toPhotoDocuments(afterFiles)
+    const beforePhotos = await toPhotoDocuments(beforeFiles, 'before')
+    const afterPhotos = await toPhotoDocuments(afterFiles, stage)
     const uploadedAt = new Date()
     const parsedActionAt = body.actionAt ? new Date(body.actionAt) : null
     const actionAt = parsedActionAt && !Number.isNaN(parsedActionAt.getTime()) ? parsedActionAt : uploadedAt
@@ -227,16 +234,17 @@ export async function submitCleaningEvidence({ taskId, worker, body, files }) {
       checklist,
       beforePhotos,
       afterPhotos,
+      stage,
       hygieneScore,
       remarks,
       status: 'pending-verification',
     })
+    const taskUpdate = isComplaintTask
+      ? { $set: { status: 'pending-verification', latestSubmission: submission._id } }
+      : { $set: { status: 'pending-verification', latestSubmission: submission._id }, $unset: { resourceVerifiedAt: 1 } }
     updatedTask = await CleaningTask.findOneAndUpdate(
-      { _id: task._id, assignedWorker: worker._id, status: 'in-progress', startedAt: task.startedAt },
-      {
-        $set: { status: 'pending-verification', latestSubmission: submission._id },
-        $unset: { resourceVerifiedAt: 1 },
-      },
+      { _id: task._id, assignedWorker: worker._id, status: { $in: ['in-progress', 'pending-verification'] }, startedAt: task.startedAt },
+      taskUpdate,
       { returnDocument: 'after', runValidators: true },
     )
     if (!updatedTask) throw workflowError(409, 'This cleaning task changed while the evidence was being submitted. Refresh and try again.')

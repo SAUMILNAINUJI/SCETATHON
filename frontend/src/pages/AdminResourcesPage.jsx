@@ -312,14 +312,14 @@ export default function AdminResourcesPage() {
   return (
     <div className="admin-management-page">
       <div className="dashboard-welcome">
-        <div><span className="section-kicker">CAMPUS OPERATIONS</span><h1>Campus resources</h1><p>Organize campus locations, cleaning frequencies and resource QR codes.</p></div>
+        <div><h1>Campus resources</h1></div>
         <div className="resource-header-actions">
           <Button variant="outline" onClick={openPrintSheet}><Printer size={16} /> Print all QRs</Button>
           <Button onClick={() => openEditor()}><Plus size={16} /> Add resource</Button>
         </div>
       </div>
       <Card className="admin-list-card">
-        <div className="account-list-heading"><div><h2>Resource directory</h2><p>{pagination.total} resources · Hierarchical campus locations</p></div><Button variant="outline" size="sm" onClick={refresh} disabled={loading}>Refresh list</Button></div>
+        <div className="account-list-heading"><div><h2>Resource directory</h2><p>{pagination.total} resources</p></div><Button variant="outline" size="sm" onClick={refresh} disabled={loading}>Refresh</Button></div>
         <div className="admin-filters">
           <label className="account-search"><Search size={16} /><input aria-label="Search resources" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search name or resource ID" />{search && <button type="button" aria-label="Clear search" onClick={() => { setSearch(''); setPage(1) }}><X size={14} /></button>}</label>
           <SelectField label="Filter by resource type" aria-label="Filter by resource type" value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(1) }}>
@@ -353,7 +353,6 @@ export default function AdminResourcesPage() {
           </div>
         )}
         <div className="admin-pagination"><span>Showing {pagination.total ? (page - 1) * 10 + 1 : 0}–{Math.min(page * 10, pagination.total)} of {pagination.total}</span><div><Button variant="outline" size="sm" aria-label="Previous page" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}><ChevronLeft size={15} /> Previous</Button><span>Page {page} of {Math.max(pagination.pages, 1)}</span><Button variant="outline" size="sm" aria-label="Next page" onClick={() => setPage((value) => Math.min(pagination.pages, value + 1))} disabled={page >= pagination.pages || loading}>Next <ChevronRight size={15} /></Button></div></div>
-        <div className="account-list-foot"><Trees size={14} /> Resources with children, cleaning history, scheduled tasks or contractor assignments are protected from deletion.</div>
       </Card>
       <ResourceForm open={editorOpen} onClose={() => setEditorOpen(false)} resource={editing} resources={treeResources} onSaved={refresh} />
       <ResourceDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} resource={selected} />

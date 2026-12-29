@@ -9,8 +9,10 @@ import Complaint, { COMPLAINT_CATEGORIES, COMPLAINT_STATUSES } from '../models/C
 import ComplaintNotification from '../models/ComplaintNotification.js'
 import ComplaintPolicy from '../models/ComplaintPolicy.js'
 import CleaningTask from '../models/CleaningTask.js'
+import Post from '../models/Post.js'
 import TaskSubmission from '../models/TaskSubmission.js'
 import User from '../models/User.js'
+import { storeUploadedPostPhotos } from './postController.js'
 import { recordAuditEvent } from '../utils/auditEvents.js'
 import { contractorCoversResource } from '../utils/contractorAssignments.js'
 import { notifyTaskAssignment } from '../utils/taskNotifications.js'
@@ -39,6 +41,7 @@ const reportRoles = ['student', 'faculty']
 const taskRoles = ['contractor', 'worker']
 const openStatuses = ['open', 'assigned', 'in-progress']
 const categoryTitles = {
+  'dirty-floor': 'Dirty floor',
   'dirty-washroom': 'Dirty washroom',
   'water-leakage': 'Water leakage',
   'overflowing-dustbin': 'Overflowing dustbin',
@@ -90,6 +93,7 @@ function complaintPopulate(query) {
     .populate('resource', 'name resourceId type')
     .populate('assignedSupervisor', 'fullName email role')
     .populate('assignedContractor', 'fullName email role')
+    .populate('reviewedBy', 'fullName role')
     .populate({
       path: 'linkedComplaint',
       select: 'title category status',
@@ -240,6 +244,51 @@ export async function resolveComplaintResource(req, res, next) {
   }
 }
 
+export async function listActiveResourceComplaints(req, res, next) {
+  try {
+    const rawValue = typeof req.query.resourceId === 'string' ? req.query.resourceId.trim() : ''
+    const resourceCode = extractResourceId(rawValue)
+    if (!resourceCode) {
+      return res.status(400).json({ status: 'error', message: 'Provide a valid resource code.' })
+    }
+    const resource = await CampusResource.findOne({ resourceId: resourceCode }).select('_id name resourceId type').lean()
+    if (!resource) {
+      return res.status(404).json({ status: 'error', message: 'No campus resource matches this code.' })
+    }
+    const activeComplaints = await Complaint.find({
+      resource: resource._id,
+      status: { $in: openStatuses },
+      approvalStatus: { $ne: 'rejected' },
+      linkedComplaint: null,
+    })
+      .select('title category description status photos createdAt endorsementCount reporter +endorsedBy')
+      .sort({ endorsementCount: -1, createdAt: -1 })
+      .limit(25)
+      .lean()
+    return res.json({
+      status: 'ok',
+      resource,
+      complaints: activeComplaints.map((complaint) => ({
+        _id: complaint._id,
+        title: complaint.title,
+        category: complaint.category,
+        description: complaint.description,
+        status: complaint.status,
+        createdAt: complaint.createdAt,
+        endorsementCount: complaint.endorsementCount ?? complaint.endorsedBy?.length ?? 0,
+        hasEndorsed: complaint.endorsedBy?.some((id) => id.toString() === req.user._id.toString()) || false,
+        isOwnReport: complaint.reporter?.toString() === req.user._id.toString(),
+        photos: (complaint.photos || []).map((photo) => ({
+          ...photo,
+          url: complaintPhotoPath(complaint._id, photo.filename),
+        })),
+      })),
+    })
+  } catch (error) {
+    return next(error)
+  }
+}
+
 export async function listEndorsementCandidates(req, res, next) {
   try {
     if (!reportRoles.includes(req.user.role)) return res.status(403).json({ status: 'error', message: 'Only students and faculty can support an open complaint.' })
@@ -291,15 +340,68 @@ export async function listComplaints(req, res, next) {
     const operationalFilter = staffRoles.includes(req.user.role) ? { linkedComplaint: null } : {}
     if (req.query.status) filter.status = req.query.status
     if (req.query.category) filter.category = req.query.category
+    if (req.query.view === 'active') {
+      filter.status = { $in: openStatuses }
+      filter.approvalStatus = { $ne: 'rejected' }
+    } else if (req.query.view === 'resolved') {
+      filter.$and = [...(filter.$and || []), { $or: [{ status: { $in: ['resolved', 'closed'] } }, { approvalStatus: 'rejected' }] }]
+    }
+    if (req.query.withPhotos === 'true') {
+      filter['photos.0'] = { $exists: true }
+    }
+    if (req.query.reopened === 'true') {
+      filter.reopenCount = { $gt: 0 }
+    }
+    if (req.query.approvalStatus && ['pending', 'approved', 'rejected'].includes(req.query.approvalStatus)) {
+      filter.approvalStatus = req.query.approvalStatus
+    }
+    if (req.query.blockId && mongoose.isValidObjectId(req.query.blockId)) {
+      const blockDoc = await CampusResource.findById(req.query.blockId).select('_id').lean()
+      if (blockDoc) {
+        const included = new Set([blockDoc._id.toString()])
+        let frontier = [blockDoc._id.toString()]
+        while (frontier.length) {
+          const children = await CampusResource.find({ parent: { $in: frontier } }).select('_id').lean()
+          frontier = children.map((c) => c._id.toString()).filter((id) => !included.has(id))
+          frontier.forEach((id) => included.add(id))
+        }
+        const blockResourceIds = [...included].map((id) => new mongoose.Types.ObjectId(id))
+        if (filter.resource && filter.resource.$in) {
+          const existingSet = new Set(filter.resource.$in.map((id) => id.toString()))
+          filter.resource = { $in: blockResourceIds.filter((id) => existingSet.has(id.toString())) }
+        } else {
+          filter.resource = { $in: blockResourceIds }
+        }
+      }
+    }
+    if (typeof req.query.search === 'string' && req.query.search.trim()) {
+      const escaped = req.query.search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const regex = new RegExp(escaped, 'i')
+      const matchingResources = await CampusResource.find({ $or: [{ name: regex }, { resourceId: regex }] }).select('_id').lean()
+      const searchOr = [
+        { title: regex },
+        { description: regex },
+        ...(matchingResources.length ? [{ resource: { $in: matchingResources.map((r) => r._id) } }] : []),
+      ]
+      filter.$and = [...(filter.$and || []), { $or: searchOr }]
+    }
     if (req.query.overdue === 'true') {
       filter.status = { $in: openStatuses }
       filter.resolutionDueAt = { $lt: new Date() }
       filter.linkedComplaint = null
     }
+    const sortMode = typeof req.query.sort === 'string' ? req.query.sort : 'due'
+    const sortSpec = sortMode === 'newest'
+      ? { createdAt: -1 }
+      : sortMode === 'oldest'
+        ? { createdAt: 1 }
+        : sortMode === 'count'
+          ? { endorsementCount: -1, createdAt: -1 }
+          : { resolutionDueAt: 1, createdAt: -1 }
 
     const [complaints, total, statusCounts] = await Promise.all([
       complaintPopulate(Complaint.find(filter))
-        .sort({ resolutionDueAt: 1, createdAt: -1 })
+        .sort(sortSpec)
         .skip((pageData.page - 1) * pageData.limit)
         .limit(pageData.limit)
         .lean(),
@@ -358,7 +460,8 @@ export async function endorseComplaint(req, res, next) {
     const complaint = await Complaint.findOneAndUpdate(
       {
         _id: req.params.complaintId,
-        status: 'open',
+        status: { $in: openStatuses },
+        approvalStatus: { $ne: 'rejected' },
         linkedComplaint: null,
         reporter: { $ne: req.user._id },
         endorsedBy: { $ne: req.user._id },
@@ -369,7 +472,8 @@ export async function endorseComplaint(req, res, next) {
     if (complaint) return res.json({ status: 'ok', endorsementCount: complaint.endorsementCount, hasEndorsed: true })
     const existing = await Complaint.exists({
       _id: req.params.complaintId,
-      status: 'open',
+      status: { $in: openStatuses },
+      approvalStatus: { $ne: 'rejected' },
       linkedComplaint: null,
       reporter: { $ne: req.user._id },
     })
@@ -506,7 +610,7 @@ export async function serveComplaintPhoto(req, res, next) {
     if (!isSafeComplaintPhotoFilename(req.params.filename) || invalidId(req.params.complaintId)) {
       return res.status(404).json({ status: 'error', message: 'Complaint photo not found.' })
     }
-    const complaint = await Complaint.findById(req.params.complaintId).select('reporter photos assignedSupervisor resource linkedComplaint')
+    const complaint = await Complaint.findById(req.params.complaintId).select('reporter photos assignedSupervisor resource linkedComplaint status approvalStatus')
     if (!complaint || !complaint.photos.some((photo) => photo.filename === req.params.filename)) {
       return res.status(404).json({ status: 'error', message: 'Complaint photo not found.' })
     }
@@ -515,12 +619,16 @@ export async function serveComplaintPhoto(req, res, next) {
     }
     const isReporter = complaint.reporter.toString() === req.user._id.toString()
     const isAssignedSupervisor = complaint.assignedSupervisor?.toString() === req.user._id.toString()
+    const isPublicActivePreview = reportRoles.includes(req.user.role)
+      && openStatuses.includes(complaint.status)
+      && complaint.approvalStatus !== 'rejected'
+      && !complaint.linkedComplaint
     const assignmentField = req.user.role === 'contractor' ? 'assignedContractor' : 'assignedWorker'
     const isAssignedTaskUser = taskRoles.includes(req.user.role) && await CleaningTask.exists({
       complaint: complaint.linkedComplaint || complaint._id,
       [assignmentField]: req.user._id,
     })
-    if (!isReporter && !isAssignedSupervisor && !staffRoles.includes(req.user.role) && !isAssignedTaskUser) {
+    if (!isReporter && !isAssignedSupervisor && !staffRoles.includes(req.user.role) && !isAssignedTaskUser && !isPublicActivePreview) {
       return res.status(404).json({ status: 'error', message: 'Complaint photo not found.' })
     }
     const photo = complaint.photos.find((item) => item.filename === req.params.filename)
@@ -600,12 +708,20 @@ export async function listComplaintContractors(req, res, next) {
     const result = await getManageableComplaint(req.params.complaintId, req.user)
     if (result.error) return res.status(result.error.status).json({ status: 'error', message: result.error.message })
     const contractors = await User.find({ role: 'contractor', status: 'active' })
-      .select('fullName email employeeId')
+      .select('fullName email employeeId phone')
       .sort({ fullName: 1 })
       .lean()
-    const eligible = await Promise.all(contractors.map(async (contractor) => (
-      await contractorCoversResource(contractor._id, result.complaint.resource._id) ? contractor : null
-    )))
+    const eligible = await Promise.all(contractors.map(async (contractor) => {
+      if (!await contractorCoversResource(contractor._id, result.complaint.resource._id)) return null
+      const [workerCount, activeTaskCount] = await Promise.all([
+        User.countDocuments({ role: 'worker', status: 'active', contractor: contractor._id }),
+        CleaningTask.countDocuments({
+          assignedContractor: contractor._id,
+          status: { $in: ['scheduled', 'pending', 'in-progress', 'pending-verification', 're-clean-required'] },
+        }),
+      ])
+      return { ...contractor, workerCount, activeTaskCount }
+    }))
     return res.json({ status: 'ok', contractors: eligible.filter(Boolean) })
   } catch (error) {
     return next(error)
@@ -643,14 +759,50 @@ export async function assignComplaint(req, res, next) {
       responsibleTeam: complaint.responsibleTeam,
     }
 
+    if (previous.assignedContractor && previous.assignedContractor.toString() !== contractor._id.toString()) {
+      const prevDoc = await User.findById(previous.assignedContractor).select('fullName').lean()
+      complaint.previousAssignments = [
+        ...(complaint.previousAssignments || []),
+        {
+          contractor: previous.assignedContractor,
+          contractorName: prevDoc?.fullName || 'Previous contractor',
+          assignedAt: complaint.reviewedAt || complaint.updatedAt,
+          archivedAt: new Date(),
+        },
+      ]
+    }
     complaint.assignedSupervisor = supervisor._id
     complaint.assignedContractor = contractor._id
     complaint.status = 'assigned'
+    complaint.approvalStatus = 'approved'
+    complaint.rejectionReason = ''
+    complaint.reviewedBy = req.user._id
+    complaint.reviewedAt = new Date()
+    if (typeof req.body.workTypeCategory === 'string') complaint.workTypeCategory = req.body.workTypeCategory.trim().slice(0, 120)
+    if (typeof req.body.instructions === 'string') complaint.officerInstructions = req.body.instructions.trim().slice(0, 500)
+    if (req.body.targetDeadline) {
+      const parsedDeadline = new Date(req.body.targetDeadline)
+      if (!Number.isNaN(parsedDeadline.getTime())) {
+        complaint.targetDeadline = parsedDeadline
+        complaint.resolutionDueAt = parsedDeadline
+      }
+    }
+    let parsedScheduledAt = null
+    if (req.body.scheduledAt) {
+      const candidate = new Date(req.body.scheduledAt)
+      if (Number.isNaN(candidate.getTime())) {
+        return res.status(400).json({ status: 'error', message: 'Choose a valid scheduled time slot.' })
+      }
+      parsedScheduledAt = candidate
+    }
     if (typeof req.body.responsibleTeam === 'string') complaint.responsibleTeam = req.body.responsibleTeam.trim().slice(0, 100)
+    const slotSuffix = parsedScheduledAt
+      ? ` · Scheduled for ${parsedScheduledAt.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+      : ''
     complaint.updates.push({
       actor: req.user._id,
       kind: 'assigned',
-      message: `Assigned to ${contractor.fullName}${complaint.responsibleTeam ? ` · ${complaint.responsibleTeam}` : ''}.`,
+      message: `Assigned to ${contractor.fullName}${complaint.responsibleTeam ? ` · ${complaint.responsibleTeam}` : ''}${slotSuffix}.`,
       status: complaint.status,
     })
     await complaint.save()
@@ -658,21 +810,30 @@ export async function assignComplaint(req, res, next) {
     let task
     try {
       if (existingTask) {
-        task = existingTask.assignedContractor?.toString() === contractor._id.toString()
-          ? existingTask
-          : await CleaningTask.findOneAndUpdate(
+        const contractorChanged = existingTask.assignedContractor?.toString() !== contractor._id.toString()
+        const scheduleChanged = parsedScheduledAt
+          && (!existingTask.scheduledAt || Math.abs(new Date(existingTask.scheduledAt).getTime() - parsedScheduledAt.getTime()) > 1000)
+        if (!contractorChanged && !scheduleChanged) {
+          task = existingTask
+        } else {
+          const updateOps = {
+            $set: {
+              assignedContractor: contractor._id,
+              ...(parsedScheduledAt ? { scheduledAt: parsedScheduledAt } : {}),
+            },
+            $inc: { assignmentVersion: 1 },
+          }
+          if (contractorChanged) updateOps.$unset = { assignedWorker: 1 }
+          task = await CleaningTask.findOneAndUpdate(
             {
               _id: existingTask._id,
               status: { $in: ['scheduled', 'pending', 're-clean-required'] },
               assignmentVersion: existingTask.assignmentVersion,
             },
-            {
-              $set: { assignedContractor: contractor._id },
-              $unset: { assignedWorker: 1 },
-              $inc: { assignmentVersion: 1 },
-            },
+            updateOps,
             { returnDocument: 'after', runValidators: true },
           )
+        }
         if (!task) throw Object.assign(new Error('This task assignment changed. Refresh and try again.'), { statusCode: 409 })
       } else {
         task = await CleaningTask.create({
@@ -680,7 +841,7 @@ export async function assignComplaint(req, res, next) {
           resource: complaint.resource._id,
           complaint: complaint._id,
           assignedContractor: contractor._id,
-          scheduledAt: new Date(),
+          scheduledAt: parsedScheduledAt || new Date(),
           status: 'pending',
         })
       }
@@ -733,6 +894,278 @@ export async function assignComplaint(req, res, next) {
       kind: 'assigned',
     })
     return res.json({ status: 'ok', complaint: serializeComplaint(await complaintPopulate(Complaint.findById(complaint._id)), req.user) })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+export async function inspectComplaint(req, res, next) {
+  try {
+    const result = await getVisibleComplaint(req.params.complaintId, req.user)
+    if (result.error) return res.status(result.error.status).json({ status: 'error', message: result.error.message })
+    const serialized = serializeComplaint(result.complaint, req.user)
+    const resourceDoc = result.complaint.resource?._id
+      ? await CampusResource.findById(result.complaint.resource._id).select('_id name resourceId type parent').lean()
+      : null
+    const resourceDetails = resourceDoc ? await buildResourceDetails(resourceDoc) : null
+
+    const linkedTaskId = result.complaint.linkedTask?._id
+    const submissions = linkedTaskId
+      ? await TaskSubmission.find({ task: linkedTaskId })
+        .populate('worker', 'fullName employeeId phone email')
+        .populate('verifiedBy', 'fullName role')
+        .populate('reCleanRequestedBy', 'fullName role')
+        .populate('rejectedBy', 'fullName role')
+        .populate('contractorReview.reviewedBy', 'fullName role')
+        .sort({ attempt: -1, submittedAt: -1 })
+        .lean()
+      : []
+
+    // Filter active Evidence tab based on role & two-step approval:
+    // - Contractor sees submissions waiting for contractor review, OR approved by contractor & awaiting supervisor decision.
+    // - Supervisor/Admin sees ONLY submissions approved by contractor (or legacy submissions with no contractorReview status).
+    // - Once supervisor verifies/rejects, status !== 'pending-verification', so Evidence tab is empty and entry sits in Evidence History.
+    const pendingSubmissions = req.user.role === 'contractor'
+      ? submissions.filter((s) => s.status === 'pending-verification' && (!s.contractorReview?.status || s.contractorReview.status !== 'rejected'))
+      : ['admin', 'supervisor'].includes(req.user.role)
+        ? submissions.filter((s) => s.status === 'pending-verification' && (!s.contractorReview?.status || s.contractorReview.status === 'approved'))
+        : submissions.filter((s) => s.status === 'pending-verification')
+
+    const contractorId = result.complaint.assignedContractor?._id
+    const contractorWorkers = contractorId
+      ? await User.find({ role: 'worker', status: 'active', contractor: contractorId })
+        .select('fullName email employeeId phone')
+        .sort({ fullName: 1 })
+        .lean()
+      : []
+
+    // Build QR-verified attendance records from task check-ins & submission evidence attempts
+    const attendance = []
+    if (submissions.length > 0) {
+      submissions.forEach((sub) => {
+        attendance.push({
+          id: sub._id.toString(),
+          worker: sub.worker,
+          qrResourceId: sub.qrResourceId,
+          checkInAt: sub.resourceVerifiedAt || sub.startedAt,
+          checkOutAt: sub.submittedAt,
+          verificationStatus: sub.status === 'verified' ? 'verified' : sub.status === 'rejected' ? 'rejected' : 'pending',
+          attempt: sub.attempt,
+        })
+      })
+    } else if (result.complaint.linkedTask?.resourceVerifiedAt || result.complaint.linkedTask?.startedAt) {
+      const assignedWorkerId = result.complaint.linkedTask.assignedWorker?._id || result.complaint.linkedTask.assignedWorker
+      const workerInfo = assignedWorkerId
+        ? await User.findById(assignedWorkerId).select('fullName employeeId phone').lean()
+        : null
+      attendance.push({
+        id: `active-${result.complaint.linkedTask._id}`,
+        worker: workerInfo,
+        qrResourceId: resourceDoc?.resourceId || '',
+        checkInAt: result.complaint.linkedTask.resourceVerifiedAt || result.complaint.linkedTask.startedAt,
+        checkOutAt: null,
+        verificationStatus: 'checked-in',
+        attempt: 1,
+      })
+    }
+
+    const auditFilter = linkedTaskId
+      ? { $or: [{ complaint: result.complaint._id }, { task: linkedTaskId }] }
+      : { complaint: result.complaint._id }
+    const auditEvents = await AuditEvent.find(auditFilter)
+      .populate('actor', 'fullName role')
+      .populate('resource', 'name resourceId')
+      .sort({ occurredAt: -1 })
+      .limit(100)
+      .lean()
+
+    return res.json({
+      status: 'ok',
+      dossier: {
+        complaint: serialized,
+        resourceDetails,
+        contractorWorkers,
+        previousAssignments: serialized.previousAssignments || [],
+        attendance,
+        pendingSubmissions,
+        evidenceHistory: submissions,
+        auditEvents,
+      },
+    })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+export async function verifyAndCompleteComplaint(req, res, next) {
+  try {
+    const result = await getManageableComplaint(req.params.complaintId, req.user)
+    if (result.error) return res.status(result.error.status).json({ status: 'error', message: result.error.message })
+    const complaint = result.complaint
+    const publishPost = req.body.publishPost === 'true' || req.body.publishPost === true
+
+    const linkedTask = await CleaningTask.findOne({ complaint: complaint._id })
+    const latestPending = linkedTask
+      ? await TaskSubmission.findOne({ task: linkedTask._id, status: 'pending-verification' }).sort({ attempt: -1 })
+      : null
+
+    const now = new Date()
+    if (latestPending) {
+      latestPending.status = 'verified'
+      latestPending.verifiedBy = req.user._id
+      latestPending.verifiedAt = now
+      await latestPending.save()
+    }
+    if (linkedTask) {
+      linkedTask.status = 'completed'
+      linkedTask.completedAt = now
+      if (latestPending) linkedTask.latestSubmission = latestPending._id
+      await linkedTask.save()
+    }
+
+    complaint.status = 'resolved'
+    complaint.approvalStatus = 'approved'
+    complaint.resolvedAt = now
+    complaint.updates.push({
+      actor: req.user._id,
+      kind: 'status',
+      message: publishPost ? 'Verified, completed, and published to campus Posts.' : 'Verified and marked complete.',
+      status: 'resolved',
+    })
+    await complaint.save()
+
+    await recordAuditEvent({
+      actor: req.user,
+      action: 'complaint-resolved',
+      resource: complaint.resource._id,
+      complaint: complaint._id,
+      task: linkedTask?._id,
+      details: { message: publishPost ? 'Verified & published post.' : 'Verified only.' },
+    }).catch(() => {})
+
+    await notifyComplaintUsers({
+      recipients: [complaint.reporter],
+      complaint,
+      type: 'resolved',
+      message: 'Your complaint has been verified and resolved.',
+    }).catch(() => {})
+
+    let createdPost = null
+    if (publishPost) {
+      const resourceDoc = await CampusResource.findById(complaint.resource._id).select('_id name resourceId type parent').lean()
+      const resourceDetails = resourceDoc ? await buildResourceDetails(resourceDoc) : null
+
+      let selectedBeforeRefs = []
+      let selectedAfterRefs = []
+      try {
+        selectedBeforeRefs = req.body.selectedBefore ? JSON.parse(req.body.selectedBefore) : []
+        selectedAfterRefs = req.body.selectedAfter ? JSON.parse(req.body.selectedAfter) : []
+      } catch {
+        selectedBeforeRefs = []
+        selectedAfterRefs = []
+      }
+
+      const uploadedBefore = await storeUploadedPostPhotos(req.files?.beforeFiles || [])
+      const uploadedAfter = await storeUploadedPostPhotos(req.files?.afterFiles || [])
+
+      const beforePhotos = [
+        ...(Array.isArray(selectedBeforeRefs) ? selectedBeforeRefs.filter((p) => p?.source && p?.filename && p?.mimeType) : []),
+        ...uploadedBefore,
+      ]
+      const afterPhotos = [
+        ...(Array.isArray(selectedAfterRefs) ? selectedAfterRefs.filter((p) => p?.source && p?.filename && p?.mimeType) : []),
+        ...uploadedAfter,
+      ]
+
+      const postTitle = (typeof req.body.title === 'string' && req.body.title.trim())
+        ? req.body.title.trim().slice(0, 160)
+        : `Cleanliness Restored at ${resourceDoc?.name || complaint.title}`.slice(0, 160)
+      const postDesc = (typeof req.body.description === 'string' && req.body.description.trim())
+        ? req.body.description.trim().slice(0, 2000)
+        : `Completed cleaning and restored hygiene at ${resourceDoc?.name || 'campus location'}.`
+      const completionDate = req.body.completedAt ? new Date(req.body.completedAt) : now
+
+      createdPost = await Post.create({
+        title: postTitle,
+        description: postDesc,
+        locationLabel: (typeof req.body.locationLabel === 'string' && req.body.locationLabel.trim())
+          ? req.body.locationLabel.trim().slice(0, 160)
+          : (resourceDoc?.name || ''),
+        blockName: resourceDetails?.location?.block || '',
+        resourceCode: resourceDoc?.resourceId || '',
+        teamLabel: (typeof req.body.teamLabel === 'string' && req.body.teamLabel.trim())
+          ? req.body.teamLabel.trim().slice(0, 160)
+          : (complaint.assignedContractor?.fullName || 'Campus Hygiene Team'),
+        highlightBadge: (typeof req.body.highlightBadge === 'string' ? req.body.highlightBadge.trim().slice(0, 60) : ''),
+        completedAt: Number.isNaN(completionDate.getTime()) ? now : completionDate,
+        complaint: complaint._id,
+        task: linkedTask?._id || null,
+        resource: complaint.resource._id,
+        beforePhotos,
+        afterPhotos,
+        publishedBy: req.user._id,
+      })
+    }
+
+    return res.json({
+      status: 'ok',
+      complaint: serializeComplaint(await complaintPopulate(Complaint.findById(complaint._id)), req.user),
+      post: createdPost,
+    })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+export async function rejectComplaint(req, res, next) {
+  try {
+    const result = await getManageableComplaint(req.params.complaintId, req.user)
+    if (result.error) return res.status(result.error.status).json({ status: 'error', message: result.error.message })
+    const complaint = result.complaint
+    if (complaint.linkedComplaint) {
+      return res.status(409).json({ status: 'error', message: 'This report is linked to an existing issue and cannot be rejected separately.' })
+    }
+    if (!['open', 'assigned'].includes(complaint.status) || complaint.approvalStatus === 'rejected') {
+      return res.status(409).json({ status: 'error', message: 'Only open or assigned complaints can be rejected.' })
+    }
+    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : ''
+    if (reason.length < 5 || reason.length > 500) {
+      return res.status(400).json({ status: 'error', message: 'Enter a rejection reason between 5 and 500 characters.' })
+    }
+    complaint.approvalStatus = 'rejected'
+    complaint.rejectionReason = reason
+    complaint.reviewedBy = req.user._id
+    complaint.reviewedAt = new Date()
+    complaint.status = 'closed'
+    complaint.closedAt = new Date()
+    complaint.rejectionCount = (complaint.rejectionCount || 0) + 1
+    complaint.updates.push({
+      actor: req.user._id,
+      kind: 'rejected',
+      message: `Complaint rejected: ${reason}`,
+      status: 'closed',
+    })
+    await complaint.save()
+
+    await recordAuditEvent({
+      actor: req.user,
+      action: 'complaint-work-rejected',
+      resource: complaint.resource._id,
+      complaint: complaint._id,
+      details: { message: `Rejected: ${reason}` },
+    }).catch(() => {})
+
+    await notifyComplaintUsers({
+      recipients: [complaint.reporter],
+      complaint,
+      type: 'rejected',
+      message: `Your complaint was rejected: ${reason}`,
+    }).catch(() => {})
+
+    return res.json({
+      status: 'ok',
+      complaint: serializeComplaint(await complaintPopulate(Complaint.findById(complaint._id)), req.user),
+    })
   } catch (error) {
     return next(error)
   }

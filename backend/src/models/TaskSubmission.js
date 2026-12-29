@@ -6,6 +6,7 @@ const photoSchema = new mongoose.Schema(
     path: { type: String, required: true },
     mimeType: { type: String, required: true, enum: ['image/jpeg', 'image/png', 'image/webp'] },
     size: { type: Number, required: true, min: 1 },
+    stage: { type: String, enum: ['before', 'during', 'after'], default: 'after' },
   },
   { _id: false },
 )
@@ -28,6 +29,7 @@ const taskSubmissionSchema = new mongoose.Schema(
     },
     beforePhotos: { type: [photoSchema], default: [], validate: [(photos) => photos.length <= 2, 'Upload no more than two before-cleaning photos.'] },
     afterPhotos: { type: [photoSchema], required: true, validate: [(photos) => photos.length >= 1 && photos.length <= 2, 'Upload one or two after-cleaning photos.'] },
+    stage: { type: String, enum: ['before', 'during', 'after'], default: 'after' },
     hygieneScore: { type: Number, min: 0, max: 100 },
     remarks: { type: String, trim: true, maxlength: 500, default: '' },
     status: {
@@ -44,6 +46,12 @@ const taskSubmissionSchema = new mongoose.Schema(
     rejectedAt: { type: Date },
     verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     verifiedAt: { type: Date },
+    contractorReview: {
+      status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+      reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+      reviewedAt: { type: Date, default: null },
+      reason: { type: String, trim: true, maxlength: 500, default: '' },
+    },
     clientRequestId: { type: String, trim: true, maxlength: 120, unique: true, sparse: true },
     actionAt: { type: Date },
     uploadedAt: { type: Date },

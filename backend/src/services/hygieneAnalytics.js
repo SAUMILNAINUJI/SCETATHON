@@ -191,41 +191,140 @@ async function getHeatmap(resources, aggregates, resourceIds, now) {
   const leaves = resources.filter((resource) => LEAF_RESOURCE_TYPES.has(resource.type))
   const leafIds = new Set(leaves.map((resource) => resource._id.toString()))
   const resourcesById = new Map(resources.map((resource) => [resource._id.toString(), resource]))
-  const historyBuckets = dateBuckets(7, 'day', now)
-  const nodes = resources
+
+  // For supervisors assigned directly to floors, fetch ancestor block/building metadata
+  // while keeping all aggregated counts strictly limited to their scoped resources.
+  const allMetaById = new Map(resourcesById)
+  const missingParentIds = [...new Set(
+    resources
+      .map((resource) => resource.parent?.toString())
+      .filter((parentId) => parentId && !allMetaById.has(parentId)),
+  )]
+  if (missingParentIds.length) {
+    const parentDocs = await CampusResource.find({ _id: { $in: missingParentIds } }).select('_id name resourceId type parent').lean()
+    const grandParentIds = []
+    parentDocs.forEach((doc) => {
+      allMetaById.set(doc._id.toString(), doc)
+      if (doc.parent && !allMetaById.has(doc.parent.toString())) grandParentIds.push(doc.parent.toString())
+    })
+    if (grandParentIds.length) {
+      const grandDocs = await CampusResource.find({ _id: { $in: [...new Set(grandParentIds)] } }).select('_id name resourceId type parent').lean()
+      grandDocs.forEach((doc) => allMetaById.set(doc._id.toString(), doc))
+    }
+  }
+
+  const displayNodeMap = new Map()
+  resources
     .filter((resource) => ['building', 'block'].includes(resource.type))
+    .forEach((resource) => displayNodeMap.set(resource._id.toString(), resource))
+
+  // Ensure parent blocks of assigned floors appear on the supervisor's heatmap
+  resources
+    .filter((resource) => resource.type === 'floor')
+    .forEach((floor) => {
+      const parentId = floor.parent?.toString()
+      if (!parentId || displayNodeMap.has(parentId)) return
+      const parentBlock = allMetaById.get(parentId)
+      if (parentBlock && parentBlock.type === 'block') {
+        displayNodeMap.set(parentId, parentBlock)
+        const gpId = parentBlock.parent?.toString()
+        const grandBuilding = gpId ? allMetaById.get(gpId) : null
+        if (grandBuilding && grandBuilding.type === 'building' && !displayNodeMap.has(gpId)) {
+          displayNodeMap.set(gpId, grandBuilding)
+        }
+      }
+    })
+
+  // Ensure every display node can index into its scoped children (even ancestor blocks added above)
+  const displayChildren = new Map(children)
+  displayNodeMap.forEach((node) => {
+    const nodeId = node._id.toString()
+    const parentId = node.parent?.toString()
+    if (parentId && displayNodeMap.has(parentId)) {
+      const existing = displayChildren.get(parentId) || []
+      if (!existing.some((child) => child._id.toString() === nodeId)) {
+        displayChildren.set(parentId, [...existing, node])
+      }
+    }
+  })
+  resources
+    .filter((resource) => resource.type === 'floor')
+    .forEach((floor) => {
+      const parentId = floor.parent?.toString()
+      if (parentId && displayNodeMap.has(parentId)) {
+        const existing = displayChildren.get(parentId) || []
+        if (!existing.some((child) => child._id.toString() === floor._id.toString())) {
+          displayChildren.set(parentId, [...existing, floor])
+        }
+      }
+    })
+
+  const historyBuckets = dateBuckets(7, 'day', now)
+  const nodes = [...displayNodeMap.values()]
     .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name))
     .map((resource) => {
-      const allIds = descendantResourceIds(resource, children)
-      const ids = allIds.filter((id) => leafIds.has(id))
+      const allIds = descendantResourceIds(resource, displayChildren)
+      const scopedAllIds = allIds.filter((id) => resourcesById.has(id))
+      const ids = scopedAllIds.filter((id) => leafIds.has(id))
       const scopedTaskCount = ids.reduce((count, id) => count + (aggregates.taskMetrics.get(id)?.scheduled || 0), 0)
       const completedCleaning = ids.reduce((count, id) => count + (aggregates.taskMetrics.get(id)?.completed || 0), 0)
       const pendingCleaning = ids.reduce((count, id) => count + (aggregates.taskMetrics.get(id)?.pending || 0), 0)
-      const openComplaints = ids.reduce((count, id) => count + (aggregates.openComplaintMetrics.get(id) || 0), 0)
-      const scoredResources = ids
+      const openComplaints = scopedAllIds.reduce((count, id) => count + (aggregates.openComplaintMetrics.get(id) || 0), 0)
+      const totalComplaints = scopedAllIds.reduce((count, id) => count + (aggregates.complaintMetrics.get(id) || 0), 0)
+      const directOpenComplaints = aggregates.openComplaintMetrics.get(resource._id.toString()) || 0
+      const directTotalComplaints = aggregates.complaintMetrics.get(resource._id.toString()) || 0
+      const blockResources = ids
         .map((id) => {
           const target = resourcesById.get(id)
-          return target ? resourceMetricsFor(target, aggregates.taskMetrics, aggregates.recordMetrics, aggregates.complaintMetrics).hygieneScore : null
+          if (!target) return null
+          const metrics = resourceMetricsFor(target, aggregates.taskMetrics, aggregates.recordMetrics, aggregates.complaintMetrics)
+          const floor = target.parent ? allMetaById.get(target.parent.toString()) : null
+          return {
+            id,
+            resourceId: target.resourceId,
+            name: target.name,
+            type: target.type,
+            floorName: floor?.name || '',
+            openComplaints: aggregates.openComplaintMetrics.get(id) || 0,
+            complaintCount: metrics.complaintCount,
+            completedCleaning: metrics.completedCleaning,
+            pendingCleaning: metrics.pendingCleaning,
+            totalScheduled: metrics.totalScheduled,
+            hygieneScore: metrics.hygieneScore,
+          }
         })
+        .filter(Boolean)
+        .sort((a, b) => b.openComplaints - a.openComplaints || b.complaintCount - a.complaintCount || a.name.localeCompare(b.name))
+      const scoredResources = blockResources
+        .map((item) => item.hygieneScore)
         .filter((score) => score != null)
       const dailyHistory = getNodeHistory(ids, historyGroups, historyBuckets)
       const completedByDay = new Map(historyTasks
         .filter((row) => ids.includes(row._id.resource.toString()))
         .map((row) => [row._id.day, row.completed]))
       const complaintsByDay = new Map(historyComplaints
-        .filter((row) => ids.includes(row._id.resource.toString()))
+        .filter((row) => scopedAllIds.includes(row._id.resource.toString()))
         .map((row) => [row._id.day, row.count]))
+      const parentBuilding = resource.type === 'block' && resource.parent
+        ? allMetaById.get(resource.parent.toString())
+        : null
       return {
         id: resource._id.toString(),
         resourceId: resource.resourceId,
         name: resource.name,
         type: resource.type,
         parentId: resource.parent?.toString() || null,
+        buildingName: parentBuilding?.name || '',
         totalResources: ids.length,
         totalScheduled: scopedTaskCount,
         completedCleaning,
         pendingCleaning,
         openComplaints,
+        totalComplaints,
+        directOpenComplaints,
+        directTotalComplaints,
+        complaintLevel: openComplaints >= 3 ? 'high' : openComplaints >= 1 ? 'medium' : 'low',
+        resources: blockResources,
         hygieneScore: scoredResources.length ? round(scoredResources.reduce((sum, score) => sum + score, 0) / scoredResources.length) : null,
         historicalPerformance: dailyHistory.map((item) => ({
           ...item,
@@ -392,6 +491,7 @@ export async function buildAnalytics(user) {
   const heatmap = await getHeatmap(aggregates.resources, aggregates, resourceObjectIds, now)
   return {
     generatedAt: now.toISOString(),
+    scope: resourceObjectIds ? 'assigned' : 'campus',
     period: { start: periodStart.toISOString(), end: now.toISOString(), days: 30 },
     metrics: {
       scheduledTasks,

@@ -10,6 +10,7 @@ import adminRouter from './routes/admin.js'
 import authRouter from './routes/auth.js'
 import complaintRouter from './routes/complaints.js'
 import healthRouter from './routes/health.js'
+import postsRouter from './routes/posts.js'
 import taskRouter from './routes/tasks.js'
 import workspaceRouter from './routes/workspaces.js'
 
@@ -43,6 +44,7 @@ export function createApp({ clientOrigin = 'http://localhost:5173' } = {}) {
   app.use('/api/admin', adminRouter)
   app.use('/api/tasks', taskRouter)
   app.use('/api/complaints', complaintRouter)
+  app.use('/api/posts', postsRouter)
   app.use('/api/workspaces', workspaceRouter)
   app.use(notFoundHandler)
   app.use(errorHandler)

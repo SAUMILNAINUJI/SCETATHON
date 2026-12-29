@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 
 export const COMPLAINT_CATEGORY_ITEMS = [
+  { key: 'dirty-floor', label: 'Dirty floor', icon: Sparkles },
   { key: 'dirty-washroom', label: 'Dirty washroom', icon: Sparkles },
   { key: 'water-leakage', label: 'Water leakage', icon: Droplets },
   { key: 'overflowing-dustbin', label: 'Overflowing dustbin', icon: Trash2 },

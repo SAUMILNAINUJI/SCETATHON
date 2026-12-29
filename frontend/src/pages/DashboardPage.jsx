@@ -15,10 +15,18 @@ import {
   KeyRound,
   Leaf,
   LogOut,
+  Map as MapIcon,
   Menu,
+  Newspaper,
   Search,
   Shield,
   ShieldCheck,
+  Bell,
+  Award,
+  CheckCircle2,
+  Clock3,
+  FileText,
+  TrendingUp,
   ClipboardList,
   Users,
   UserRound,
@@ -54,51 +62,52 @@ import { getUserQueue } from '../lib/offlineDb.js'
 const CleaningTasksPage = lazy(() => import('./CleaningTasksPage.jsx'))
 const ComplaintsPage = lazy(() => import('./ComplaintsPage.jsx'))
 const AnalyticsPage = lazy(() => import('./AnalyticsPage.jsx'))
-const SmartToolsPage = lazy(() => import('./SmartToolsPage.jsx'))
+const HeatmapPage = lazy(() => import('./HeatmapPage.jsx'))
+const ComplaintInspectPage = lazy(() => import('./ComplaintInspectPage.jsx'))
+const ContractorAssignWorkPage = lazy(() => import('./ContractorAssignWorkPage.jsx'))
+const AssignedTaskWorkspacePage = lazy(() => import('./AssignedTaskWorkspacePage.jsx'))
+const WorkerDashboardPage = lazy(() => import('./WorkerDashboardPage.jsx'))
+const PostsPage = lazy(() => import('./PostsPage.jsx'))
+const StudentComplaintDetailPage = lazy(() => import('./StudentComplaintDetailPage.jsx'))
+const SupervisorDashboardPage = lazy(() => import('./SupervisorDashboardPage.jsx'))
 const AdminDashboardPage = lazy(() => import('./AdminDashboardPage.jsx'))
 const WorkerTasksView = lazy(() => import('../components/tasks/WorkerTasksView.jsx'))
 
 const roleDetails = {
   admin: {
     label: 'Administrator',
-    workspace: 'Campus administration',
-    title: 'Your campus, thoughtfully managed.',
-    description: 'Review access requests and manage campus accounts from one secure space.',
+    workspace: 'Administration',
+    title: 'Admin Dashboard',
     icon: ShieldCheck,
   },
   supervisor: {
     label: 'Supervisor',
-    workspace: 'Supervisor workspace',
-    title: 'Keep campus work verified and accountable.',
-    description: 'Review cleaning submissions, monitor complaint resolution, and follow the campus audit trail.',
+    workspace: 'Supervisor',
+    title: 'Supervisor Dashboard',
     icon: ClipboardCheck,
   },
   contractor: {
     label: 'Contractor',
-    workspace: 'Contractor workspace',
-    title: 'Welcome to your contractor workspace.',
-    description: 'Your approved account gives you access to your contractor area.',
+    workspace: 'Contractor',
+    title: 'Contractor Dashboard',
     icon: Building2,
   },
   worker: {
     label: 'Worker',
-    workspace: 'Worker workspace',
-    title: 'Welcome to your worker workspace.',
-    description: 'Your approved account gives you access to your worker area.',
+    workspace: 'Worker',
+    title: 'Worker Dashboard',
     icon: Leaf,
   },
   student: {
     label: 'Student',
-    workspace: 'Student community',
-    title: 'A cleaner campus starts with all of us.',
-    description: 'Your student account is ready to be part of the i-Swachh SCET community.',
+    workspace: 'Student',
+    title: 'Student Home',
     icon: Users,
   },
   faculty: {
     label: 'Faculty',
-    workspace: 'Faculty community',
-    title: 'A healthier campus, built together.',
-    description: 'Your faculty account is ready to be part of the i-Swachh SCET community.',
+    workspace: 'Faculty',
+    title: 'Faculty Home',
     icon: BadgeCheck,
   },
 }
@@ -124,26 +133,38 @@ const roleBadgeTone = {
 function Sidebar({ user, activePath, open, onClose, onLogout }) {
   const { t } = useTranslation()
   const details = roleDetails[user.role]
-  const navigation = [
+  const navigation = user.role === 'worker'
+    ? [
+        { to: '/app', label: 'Dashboard', icon: Home, end: true },
+        { to: '/app/assign-work', label: 'Assign work', icon: ClipboardList },
+        { to: '/app/profile', label: 'Profile', icon: UserRound },
+      ]
+    : [
     { to: '/app', label: t(`nav.${user.role === 'admin' ? 'adminOverview' : `${user.role}Home`}`), icon: details.icon, end: true },
     ...(user.role === 'admin' ? [
       { to: '/app/resources', label: t('nav.campusResources'), icon: Building2 },
       { to: '/app/tasks', label: t('nav.cleaningTasks'), icon: ClipboardList },
       { to: '/app/analytics', label: t('nav.reportsAnalytics'), icon: BarChart3 },
-      { to: '/app/smart-tools', label: t('nav.hotspotsPriorities'), icon: Flame },
+      { to: '/app/heatmap', label: t('nav.heatmap'), icon: MapIcon },
       { to: '/app/schedules', label: t('nav.cleaningSchedules'), icon: CalendarClock },
       { to: '/app/staff', label: t('nav.staffManagement'), icon: ClipboardList },
       { to: '/app/accounts', label: t('nav.accountManagement'), icon: Users },
-    ] : ['supervisor', 'contractor', 'worker'].includes(user.role) ? [
+      { to: '/app/complaints', label: 'Complaint catalogue', icon: ClipboardCheck },
+      { to: '/app/posts', label: 'Posts', icon: Newspaper },
+    ] : user.role === 'supervisor' ? [
+      { to: '/app/complaints', label: 'Complaint catalogue', icon: ClipboardCheck },
       { to: '/app/tasks', label: t('nav.cleaningTasks'), icon: ClipboardList },
-      ...(user.role === 'supervisor' ? [
-        { to: '/app/analytics', label: t('nav.reportsAnalytics'), icon: BarChart3 },
-        { to: '/app/smart-tools', label: t('nav.hotspotsPriorities'), icon: Flame },
-      ] : []),
-    ] : []),
-    ...(['admin', 'supervisor', 'contractor', 'worker', 'student', 'faculty'].includes(user.role) ? [
+      { to: '/app/analytics', label: t('nav.reportsAnalytics'), icon: BarChart3 },
+      { to: '/app/heatmap', label: t('nav.heatmap'), icon: MapIcon },
+      { to: '/app/posts', label: 'Posts', icon: Newspaper },
+    ] : user.role === 'contractor' ? [
+      { to: '/app/assign-work', label: 'Assign work', icon: ClipboardList },
       { to: '/app/complaints', label: t('common.complaints'), icon: ClipboardCheck },
-    ] : []),
+      { to: '/app/posts', label: 'Posts', icon: Newspaper },
+    ] : [
+      { to: '/app/complaints', label: t('common.complaints'), icon: ClipboardCheck },
+      { to: '/app/posts', label: 'Posts', icon: Newspaper },
+    ]),
     { to: '/app/profile', label: t('common.myProfile'), icon: UserRound },
     { to: '/app/security', label: t('common.security'), icon: KeyRound },
   ]
@@ -211,121 +232,164 @@ function Topbar({ title, user, isInnerPage, onBack, onMenu, onLogout }) {
   )
 }
 
+function getGreeting() {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  return 'Good evening'
+}
+
 function StudentHome({ user }) {
-  const { t } = useTranslation()
-  const [reports, setReports] = useState([])
+  const [summary, setSummary] = useState({ total: 0, open: 0, assigned: 0, inProgress: 0, resolved: 0, closed: 0 })
+  const [notifications, setNotifications] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const navigate = useNavigate()
 
   useEffect(() => {
     let active = true
     setLoading(true)
-    api.get('/complaints', { params: { limit: 10 } })
-      .then(({ data }) => {
-        if (active) setReports(data.complaints || [])
+    Promise.all([
+      api.get('/complaints', { params: { limit: 1 } }),
+      api.get('/complaints/notifications'),
+    ])
+      .then(([complaintRes, notifRes]) => {
+        if (!active) return
+        if (complaintRes.data?.summary) setSummary(complaintRes.data.summary)
+        setNotifications(notifRes.data?.notifications || [])
       })
-      .catch((requestError) => {
-        if (active) setError(getApiError(requestError))
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
+      .catch(() => {})
+      .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [])
 
-  return (
-    <div className="student-home">
-      <PageHeaderBand
-        kicker={t('student.kicker')}
-        title={t('student.heroTitle')}
-        description={t('student.heroDescription')}
-        action={(
-          <Button
-            size="lg"
-            className="student-scan-cta phb-cta-light"
-            onClick={() => navigate('/app/complaints?action=report')}
-          >
-            <Camera size={20} /> {t('nav.scanAndReport')}
-          </Button>
-        )}
-      />
+  const firstName = (user?.fullName || 'Student').trim().split(/\s+/)[0]
+  const todayLabel = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  const inProgressCount = (summary.assigned || 0) + (summary.inProgress || 0)
+  const resolvedCount = (summary.resolved || 0) + (summary.closed || 0)
 
-      <section className="student-section" aria-labelledby="student-categories-heading">
-        <div className="student-section-heading">
-          <h2 id="student-categories-heading">{t('student.reportByProblem')}</h2>
+  return (
+    <div className="student-home-v2">
+      {/* Emerald Greeting Hero Banner */}
+      <section className="stud-hero-banner">
+        <div className="stud-hero-copy">
+          <div className="stud-hero-meta">
+            <span className="stud-hero-chip">SCET CAMPUS</span>
+            <span className="stud-hero-date">Campus Hygiene Portal · {todayLabel}</span>
+          </div>
+          <h1>{getGreeting()}, {firstName}!</h1>
         </div>
-        <div className="student-category-grid">
-          {COMPLAINT_CATEGORY_ITEMS.map((item) => {
-            const Icon = item.icon
-            return (
-              <Link
-                key={item.key}
-                to={`/app/complaints?category=${encodeURIComponent(item.key)}`}
-                className="student-category-tile"
-              >
-                <span className="student-category-icon"><Icon size={20} /></span>
-                <span>{t(`categories.${item.key}`)}</span>
-              </Link>
-            )
-          })}
-        </div>
+        <button
+          type="button"
+          className="stud-hero-cta"
+          onClick={() => navigate('/app/complaints?action=report')}
+        >
+          <Camera size={18} /> Report Issue
+        </button>
       </section>
 
-      <section className="student-section" aria-labelledby="student-reports-heading">
-        <div className="student-section-heading">
-          <h2 id="student-reports-heading">{t('student.myReports')}</h2>
+      {/* 4 Live KPI Cards */}
+      <div className="stud-kpi-grid">
+        <Link to="/app/complaints" className="metric-link">
+          <Card className="stud-kpi-card">
+            <div className="stud-kpi-top">
+              <span>Total Reports</span>
+              <span className="stud-kpi-icon skpi-green"><FileText size={16} /></span>
+            </div>
+            <strong>{loading ? '—' : summary.total}</strong>
+            <small>All submitted issues</small>
+          </Card>
+        </Link>
+        <Link to="/app/complaints?status=open" className="metric-link">
+          <Card className="stud-kpi-card">
+            <div className="stud-kpi-top">
+              <span>Pending</span>
+              <span className="stud-kpi-icon skpi-amber"><Clock3 size={16} /></span>
+            </div>
+            <strong className="skpi-val-amber">{loading ? '—' : summary.open}</strong>
+            <small>Awaiting review</small>
+          </Card>
+        </Link>
+        <Link to="/app/complaints?status=in-progress" className="metric-link">
+          <Card className="stud-kpi-card">
+            <div className="stud-kpi-top">
+              <span>In Progress</span>
+              <span className="stud-kpi-icon skpi-blue"><TrendingUp size={16} /></span>
+            </div>
+            <strong className="skpi-val-blue">{loading ? '—' : inProgressCount}</strong>
+            <small>Team on site</small>
+          </Card>
+        </Link>
+        <Link to="/app/complaints?status=resolved" className="metric-link">
+          <Card className="stud-kpi-card">
+            <div className="stud-kpi-top">
+              <span>Resolved</span>
+              <span className="stud-kpi-icon skpi-emerald"><CheckCircle2 size={16} /></span>
+            </div>
+            <strong className="skpi-val-green">{loading ? '—' : resolvedCount}</strong>
+            <small>Verified clean spots</small>
+          </Card>
+        </Link>
+      </div>
+
+      {/* 2 Quick Shortcut Cards */}
+      <div className="stud-shortcuts-grid">
+        <Link to="/app/complaints" className="stud-shortcut-card">
+          <span className="stud-shortcut-icon skpi-green"><ClipboardList size={19} /></span>
+          <div>
+            <b>My Complaints</b>
+            <small>Track reported campus issues</small>
+          </div>
+          <ChevronRight size={17} />
+        </Link>
+        <Link to="/app/posts" className="stud-shortcut-card">
+          <span className="stud-shortcut-icon skpi-amber"><Award size={19} /></span>
+          <div>
+            <b>Posts</b>
+            <small>Before &amp; after cleanups</small>
+          </div>
+          <ChevronRight size={17} />
+        </Link>
+      </div>
+
+      {/* Recent Notifications */}
+      <Card className="stud-notif-card">
+        <div className="stud-notif-head">
+          <div className="stud-notif-title">
+            <span className="stud-notif-bell"><Bell size={17} /></span>
+            <div>
+              <h2>Recent Notifications</h2>
+              <small>Live updates on your campus complaints</small>
+            </div>
+          </div>
           <Link to="/app/complaints" className="task-overview-link">
-            {t('student.viewAll')} <ArrowRight size={14} />
+            My complaints <ArrowRight size={14} />
           </Link>
         </div>
 
-        {error && <div className="auth-error" role="alert">{error}</div>}
-
-        {loading ? (
-          <Card><div className="table-state" role="status">Loading your reports…</div></Card>
-        ) : reports.length ? (
-          <div className="student-reports-grid">
-            {reports.map((report) => {
-              const currentIndex = COMPLAINT_STATUS_STEPS.indexOf(report.status)
-              return (
-                <Link key={report._id} to="/app/complaints" className="student-report-card">
-                  <div className="student-report-top">
-                    <div>
-                      <h3>{report.title}</h3>
-                      <p>{report.resource?.name || 'Campus location'}</p>
-                    </div>
-                    <Badge
-                      tone={report.isOverdue ? 'warning' : report.status === 'closed' ? 'success' : report.status === 'resolved' ? 'teal' : 'neutral'}
-                      dot
-                    >
-                      {report.isOverdue ? 'Overdue' : COMPLAINT_STATUS_NAMES[report.status] || report.status}
-                    </Badge>
-                  </div>
-                  <ol className="complaint-status-stepper" aria-label="Complaint status">
-                    {COMPLAINT_STATUS_STEPS.map((status, index) => (
-                      <li
-                        key={status}
-                        className={index < currentIndex ? 'step-complete' : index === currentIndex ? 'step-current' : ''}
-                      >
-                        <span>{index < currentIndex ? '✓' : index + 1}</span>
-                        <small>{COMPLAINT_STATUS_NAMES[status]}</small>
-                      </li>
-                    ))}
-                  </ol>
-                </Link>
-              )
-            })}
+        {notifications.length > 0 ? (
+          <div className="stud-notif-list">
+            {notifications.slice(0, 6).map((notif) => (
+              <Link
+                key={notif._id}
+                to={notif.complaint?._id ? `/app/complaints/${notif.complaint._id}/details` : '/app/complaints'}
+                className="stud-notif-row"
+              >
+                <span className="stud-notif-shield"><ShieldCheck size={16} /></span>
+                <div className="stud-notif-copy">
+                  <b>
+                    <i className={`stud-notif-dot ${notif.readAt ? 'snd-read' : ''}`} />
+                    {notif.type ? notif.type.replaceAll('-', ' ').replace(/\b\w/g, (l) => l.toUpperCase()) : 'Complaint Update'}
+                  </b>
+                  <p>{notif.message}</p>
+                </div>
+                <time>{new Date(notif.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</time>
+              </Link>
+            ))}
           </div>
         ) : (
-          <Card className="student-empty-reports">
-            <p>You have not submitted any reports yet.</p>
-            <Button onClick={() => navigate('/app/complaints?action=report')}>
-              <Camera size={16} /> Scan and Report
-            </Button>
-          </Card>
+          <p className="inspect-muted">No notifications yet. Updates on your complaints will appear here.</p>
         )}
-      </section>
+      </Card>
     </div>
   )
 }
@@ -352,9 +416,7 @@ function WorkspaceHome({ user }) {
   return (
     <div className="role-home">
       <PageHeaderBand
-        kicker={details.workspace}
         title={details.title}
-        description={workspace?.description || details.description}
         action={<Badge tone={user.status === 'active' ? 'success' : 'warning'} dot>{user.status}</Badge>}
       />
       {error && <div className="auth-error workspace-error" role="alert">{error}<button type="button" onClick={() => { setError(''); setRetry((value) => value + 1) }}>Retry</button></div>}
@@ -458,7 +520,7 @@ function ProfilePage({ user, onUserUpdated }) {
 
   return (
     <div className="settings-page">
-      <div className="dashboard-welcome"><div><span className="section-kicker">ACCOUNT SETTINGS</span><h1>Your profile</h1><p>Manage the personal details associated with your campus account.</p></div></div>
+      <div className="dashboard-welcome"><div><h1>My profile</h1></div></div>
       <Card className="settings-card">
         <div className="settings-card-heading"><span className="profile-large-avatar">{user.fullName.slice(0, 1).toUpperCase()}</span><div><h2>{user.fullName}</h2><p>{user.email}</p></div><Badge tone={roleBadgeTone[user.role]} dot>{roleDetails[user.role].label}</Badge></div>
         {error && <div className="auth-error" role="alert">{error}</div>}
@@ -508,7 +570,7 @@ function SecurityPage({ onPasswordChanged }) {
 
   return (
     <div className="settings-page">
-      <div className="dashboard-welcome"><div><span className="section-kicker">ACCOUNT SETTINGS</span><h1>Password & security</h1><p>Change your password to keep your campus account protected.</p></div></div>
+      <div className="dashboard-welcome"><div><h1>Password & security</h1></div></div>
       <Card className="settings-card security-settings-card">
         <div className="security-info"><span className="security-info-icon"><ShieldCheck size={20} /></span><div><b>Secure campus access</b><p>Your sessions are protected with HTTP-only cookies. Changing your password signs out all active sessions.</p></div></div>
         {error && <div className="auth-error" role="alert">{error}</div>}
@@ -585,14 +647,14 @@ function AccountsPage({ user }) {
   return (
     <div className="accounts-page">
       <div className="dashboard-welcome">
-        <div><span className="section-kicker">ADMINISTRATION</span><h1>Account management</h1><p>Review membership requests and manage campus account access.</p></div>
+        <div><h1>Account management</h1></div>
         <Badge tone={pendingCount ? 'warning' : 'success'} dot>{pendingCount} awaiting review</Badge>
       </div>
       {error && <div className="auth-error" role="alert">{error}</div>}
       <Card className="account-list-card">
         <div className="account-list-heading">
-          <div><h2>Campus accounts</h2><p>{users.length} accounts · Approval roles: worker, contractor, supervisor</p></div>
-          <Button variant="outline" size="sm" onClick={loadUsers} disabled={loading}>Refresh list</Button>
+          <div><h2>Campus accounts</h2><p>{users.length} accounts</p></div>
+          <Button variant="outline" size="sm" onClick={loadUsers} disabled={loading}>Refresh</Button>
         </div>
         <div className="account-filters">
           <label className="account-search">
@@ -641,7 +703,6 @@ function AccountsPage({ user }) {
             </table>
           </div>
         )}
-        <div className="account-list-foot"><Shield size={14} /> Only an administrator can approve requests or change account status.</div>
       </Card>
     </div>
   )
@@ -687,17 +748,23 @@ export default function DashboardPage() {
       : path.endsWith('/schedules') ? 'Cleaning schedules'
         : path.endsWith('/tasks') ? 'Cleaning tasks'
               : path.endsWith('/analytics') ? 'Reports & analytics'
-                  : path.endsWith('/smart-tools') ? 'Hotspots & priorities'
-          : path.endsWith('/complaints') ? 'Complaints'
+                  : path.endsWith('/heatmap') ? 'Heatmap'
+          : path.includes('/assign-work/') ? 'Task workspace'
+          : path.endsWith('/assign-work') ? 'Assign work'
+          : path.endsWith('/posts') ? 'Posts'
+          : path.includes('/complaints/') && path.endsWith('/inspect') ? 'Inspect complaint'
+          : path.includes('/complaints/') && path.endsWith('/details') ? 'Complaint details'
+          : path.endsWith('/complaints') ? (['admin', 'supervisor'].includes(user.role) ? 'Complaint catalogue' : 'Complaints')
       : path.endsWith('/staff') ? 'Staff management'
     : path.endsWith('/profile') ? 'My profile'
       : path.endsWith('/security') ? 'Password & security'
         : roleNavLabel[user.role]
 
   if ((path.endsWith('/accounts') || path.endsWith('/resources') || path.endsWith('/staff') || path.endsWith('/schedules')) && user.role !== 'admin') return <Navigate to="/app" replace />
-  if ((path.endsWith('/analytics') || path.endsWith('/smart-tools')) && !['admin', 'supervisor'].includes(user.role)) return <Navigate to="/app" replace />
-  if (path.endsWith('/tasks') && !['admin', 'supervisor', 'contractor', 'worker'].includes(user.role)) return <Navigate to="/app" replace />
-  if (path.endsWith('/complaints') && !['admin', 'supervisor', 'contractor', 'worker', 'student', 'faculty'].includes(user.role)) return <Navigate to="/app" replace />
+  if ((path.endsWith('/analytics') || path.endsWith('/heatmap') || path.endsWith('/smart-tools')) && !['admin', 'supervisor'].includes(user.role)) return <Navigate to="/app" replace />
+  if (path.endsWith('/tasks') && !['admin', 'supervisor'].includes(user.role)) return <Navigate to={user.role === 'worker' || user.role === 'contractor' ? '/app/assign-work' : '/app'} replace />
+  if (path.includes('/assign-work') && !['admin', 'supervisor', 'contractor', 'worker'].includes(user.role)) return <Navigate to="/app" replace />
+  if (path.includes('/complaints') && !['admin', 'supervisor', 'contractor', 'worker', 'student', 'faculty'].includes(user.role)) return <Navigate to="/app" replace />
 
   const isInnerPage = path !== '/app' && path !== '/app/'
 
@@ -717,19 +784,27 @@ export default function DashboardPage() {
           <Routes>
             <Route index element={user.role === 'admin'
               ? <Suspense fallback={<div className="table-state" role="status">Loading campus overview…</div>}><AdminDashboardPage /></Suspense>
-              : user.role === 'student'
-                ? <StudentHome user={user} />
-                : user.role === 'worker'
-                  ? <Suspense fallback={<div className="table-state" role="status">Loading your tasks…</div>}><WorkerTasksView /></Suspense>
-                  : <WorkspaceHome user={user} />} />
+              : user.role === 'supervisor'
+                ? <Suspense fallback={<div className="table-state" role="status">Loading supervisor dashboard…</div>}><SupervisorDashboardPage user={user} /></Suspense>
+                : ['student', 'faculty'].includes(user.role)
+                  ? <StudentHome user={user} />
+                  : user.role === 'worker'
+                    ? <Suspense fallback={<div className="table-state" role="status">Loading your dashboard…</div>}><WorkerDashboardPage user={user} /></Suspense>
+                    : <WorkspaceHome user={user} />} />
             <Route path="accounts" element={user.role === 'admin' ? <AccountsPage user={user} /> : <Navigate to="/app" replace />} />
             <Route path="resources" element={user.role === 'admin' ? <AdminResourcesPage /> : <Navigate to="/app" replace />} />
             <Route path="staff" element={user.role === 'admin' ? <AdminStaffPage /> : <Navigate to="/app" replace />} />
             <Route path="schedules" element={user.role === 'admin' ? <AdminSchedulesPage /> : <Navigate to="/app" replace />} />
             <Route path="analytics" element={['admin', 'supervisor'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading campus analytics…</div>}><AnalyticsPage /></Suspense> : <Navigate to="/app" replace />} />
-            <Route path="smart-tools" element={['admin', 'supervisor'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading campus insights…</div>}><SmartToolsPage /></Suspense> : <Navigate to="/app" replace />} />
-            <Route path="tasks" element={['admin', 'supervisor', 'contractor', 'worker'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading task workspace…</div>}><CleaningTasksPage /></Suspense> : <Navigate to="/app" replace />} />
-            <Route path="complaints" element={['admin', 'supervisor', 'contractor', 'worker', 'student', 'faculty'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading complaint centre…</div>}><ComplaintsPage /></Suspense> : <Navigate to="/app" replace />} />
+            <Route path="heatmap" element={['admin', 'supervisor'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading campus heatmap…</div>}><HeatmapPage /></Suspense> : <Navigate to="/app" replace />} />
+            <Route path="smart-tools" element={<Navigate to="/app/heatmap" replace />} />
+            <Route path="tasks" element={['admin', 'supervisor'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading task workspace…</div>}><CleaningTasksPage /></Suspense> : <Navigate to={user.role === 'worker' || user.role === 'contractor' ? '/app/assign-work' : '/app'} replace />} />
+            <Route path="assign-work/:complaintId" element={['admin', 'supervisor', 'contractor', 'worker'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading task workspace…</div>}><AssignedTaskWorkspacePage /></Suspense> : <Navigate to="/app" replace />} />
+            <Route path="assign-work" element={['admin', 'supervisor', 'contractor', 'worker'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading work queue…</div>}><ContractorAssignWorkPage /></Suspense> : <Navigate to="/app" replace />} />
+            <Route path="posts" element={<Suspense fallback={<div className="table-state" role="status">Loading posts…</div>}><PostsPage /></Suspense>} />
+            <Route path="complaints/:complaintId/inspect" element={['admin', 'supervisor', 'contractor'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading inspection…</div>}><ComplaintInspectPage /></Suspense> : <Navigate to="/app" replace />} />
+            <Route path="complaints/:complaintId/details" element={<Suspense fallback={<div className="table-state" role="status">Loading complaint details…</div>}><StudentComplaintDetailPage /></Suspense>} />
+            <Route path="complaints" element={['admin', 'supervisor', 'contractor', 'worker', 'student', 'faculty'].includes(user.role) ? <Suspense fallback={<div className="table-state" role="status">Loading complaint catalogue…</div>}><ComplaintsPage /></Suspense> : <Navigate to="/app" replace />} />
             <Route path="profile" element={<ProfilePage user={user} onUserUpdated={updateUser} />} />
             <Route path="security" element={<SecurityPage onPasswordChanged={handlePasswordChanged} />} />
             <Route path="*" element={<Navigate to="/app" replace />} />

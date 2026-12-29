@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { listUsers, reviewApproval, updateAccountStatus } from '../controllers/adminController.js'
 import { adminDashboard } from '../controllers/dashboardController.js'
 import { assignTaskContractor } from '../controllers/taskController.js'
-import { generateTasksNow, listCleaningSchedules, saveCleaningSchedule } from '../controllers/scheduleController.js'
+import { createManualTask, generateTasksNow, listCleaningSchedules, saveCleaningSchedule } from '../controllers/scheduleController.js'
 import {
   createResource,
   deleteResource,
@@ -34,6 +34,7 @@ router.get('/dashboard', adminDashboard)
 router.get('/schedules', listCleaningSchedules)
 router.put('/schedules', requireSameOrigin, saveCleaningSchedule)
 router.post('/schedules/generate', requireSameOrigin, generateTasksNow)
+router.post('/tasks', requireSameOrigin, createManualTask)
 router.patch('/tasks/:taskId/contractor', requireSameOrigin, assignTaskContractor)
 router.get('/activities', recentActivities)
 router.get('/users', listUsers)

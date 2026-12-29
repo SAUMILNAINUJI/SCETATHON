@@ -58,7 +58,7 @@ export default function TaskOverview({ role }) {
 
   return (
     <Card className="task-overview-card">
-      <div className="panel-heading"><div><span className="panel-eyebrow">CLEANING OPERATIONS</span><h2>{summaryLabels[role]}</h2></div><Link to="/app/tasks" className="task-overview-link">Open task board <ArrowRight size={14} /></Link></div>
+      <div className="panel-heading"><div><h2>{summaryLabels[role]}</h2></div><Link to="/app/tasks" className="task-overview-link">Open task board <ArrowRight size={14} /></Link></div>
       {error && <div className="auth-error task-overview-error" role="alert">{error}</div>}
       {data && role === 'worker' && <>
         <div className="task-overview-stats">

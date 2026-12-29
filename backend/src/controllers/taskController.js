@@ -119,6 +119,29 @@ export async function listTasks(req, res, next) {
       filter.status = req.query.status
     }
     if (search) filter.title = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
+    if (req.query.resourceId) {
+      if (!mongoose.isValidObjectId(req.query.resourceId)) {
+        return res.status(400).json({ status: 'error', message: 'Choose a valid campus resource.' })
+      }
+      if (scopedResourceIds && !scopedResourceIds.includes(req.query.resourceId)) {
+        return res.status(403).json({ status: 'error', message: 'This resource is outside your assigned campus areas.' })
+      }
+      filter.resource = req.query.resourceId
+    }
+    if (req.query.from || req.query.to) {
+      const range = filter.scheduledAt && typeof filter.scheduledAt === 'object' ? { ...filter.scheduledAt } : {}
+      if (req.query.from) {
+        const fromDate = new Date(req.query.from)
+        if (Number.isNaN(fromDate.getTime())) return res.status(400).json({ status: 'error', message: 'Invalid start date filter.' })
+        range.$gte = fromDate
+      }
+      if (req.query.to) {
+        const toDate = new Date(req.query.to)
+        if (Number.isNaN(toDate.getTime())) return res.status(400).json({ status: 'error', message: 'Invalid end date filter.' })
+        range.$lte = toDate
+      }
+      filter.scheduledAt = range
+    }
 
     const [tasks, total, completed, overdue, pending, filteredTotal] = await Promise.all([
       CleaningTask.find(filter)
@@ -385,10 +408,57 @@ export async function requestReclean(req, res, next) {
 
 export async function verifyTaskSubmission(req, res, next) {
   try {
+    const action = req.body.action || 'approve'
+    const submissionId = req.body.submissionId
+    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : ''
+
+    if (submissionId && mongoose.isValidObjectId(submissionId)) {
+      const task = await CleaningTask.findById(req.params.taskId)
+      if (!task) return res.status(404).json({ status: 'error', message: 'Cleaning task not found.' })
+      if (req.user.role === 'supervisor' && !await supervisorCanAccessResource(req.user, task.resource)) {
+        return res.status(403).json({ status: 'error', message: 'This task is outside your assigned campus areas.' })
+      }
+      const otherPendingCount = await TaskSubmission.countDocuments({
+        task: task._id,
+        status: 'pending-verification',
+        _id: { $ne: submissionId },
+      })
+      if (otherPendingCount > 0 || task.latestSubmission?.toString() !== submissionId) {
+        if (!['approve', 'reject'].includes(action)) {
+          return res.status(400).json({ status: 'error', message: 'Choose approve or reject.' })
+        }
+        if (action === 'reject' && (reason.length < 5 || reason.length > 500)) {
+          return res.status(400).json({ status: 'error', message: 'A review reason must be between 5 and 500 characters.' })
+        }
+        const now = new Date()
+        const update = action === 'approve'
+          ? { $set: { status: 'verified', verifiedBy: req.user._id, verifiedAt: now } }
+          : { $set: { status: 'rejected', rejectionReason: reason, rejectedBy: req.user._id, rejectedAt: now } }
+        const submission = await TaskSubmission.findOneAndUpdate(
+          { _id: submissionId, task: task._id, status: 'pending-verification' },
+          update,
+          { returnDocument: 'after', runValidators: true },
+        )
+        if (!submission) return res.status(404).json({ status: 'error', message: 'Pending submission not found.' })
+        if (action === 'reject') {
+          await CleaningTask.updateOne({ _id: task._id }, { $set: { status: 're-clean-required' } })
+        }
+        await recordAuditEvent({
+          actor: req.user,
+          action: action === 'approve' ? 'task-submission-verified' : 'task-submission-rejected',
+          resource: task.resource,
+          task: task._id,
+          submission: submission._id,
+          details: { stage: submission.stage || 'after', message: reason || `Supervisor ${action === 'approve' ? 'approved' : 'rejected'} ${submission.stage || 'evidence'} stage photo.` },
+        }).catch(() => {})
+        return res.json({ status: 'ok', task, submission })
+      }
+    }
+
     const result = await reviewCleaningSubmission({
       taskId: req.params.taskId,
       supervisor: req.user,
-      action: req.body.action || 'approve',
+      action,
       reason: req.body.reason,
     })
     if (result.error) return res.status(result.error.status).json({ status: 'error', message: result.error.message })
@@ -477,6 +547,114 @@ export async function markTaskNotificationRead(req, res, next) {
     )
     if (!notification) return res.status(404).json({ status: 'error', message: 'Assignment notification not found.' })
     return res.json({ status: 'ok', notification })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+export async function contractorReviewEvidence(req, res, next) {
+  try {
+    const { taskId } = req.params
+    const { action, submissionId, reason = '' } = req.body || {}
+    if (!mongoose.isValidObjectId(taskId) || !mongoose.isValidObjectId(submissionId)) {
+      return res.status(400).json({ status: 'error', message: 'Invalid task or submission ID.' })
+    }
+    if (!['approve', 'reject'].includes(action)) {
+      return res.status(400).json({ status: 'error', message: 'Action must be approve or reject.' })
+    }
+    const trimmedReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : ''
+    if (action === 'reject' && trimmedReason.length < 5) {
+      return res.status(400).json({ status: 'error', message: 'Enter a rejection reason of at least 5 characters.' })
+    }
+
+    const task = await CleaningTask.findOne({ _id: taskId, assignedContractor: req.user._id })
+    if (!task) return res.status(404).json({ status: 'error', message: 'Task not found in your contractor assignments.' })
+
+    const submission = await TaskSubmission.findOne({ _id: submissionId, task: task._id, status: 'pending-verification' })
+    if (!submission) return res.status(404).json({ status: 'error', message: 'Pending evidence submission not found.' })
+
+    const now = new Date()
+    if (action === 'approve') {
+      submission.contractorReview = {
+        status: 'approved',
+        reviewedBy: req.user._id,
+        reviewedAt: now,
+        reason: '',
+      }
+      await submission.save()
+      await recordAuditEvent({
+        actor: req.user,
+        action: 'contractor-evidence-approved',
+        resource: task.resource,
+        task: task._id,
+        complaint: task.complaint,
+        submission: submission._id,
+        details: { message: 'Contractor approved worker evidence and forwarded to supervisor.' },
+      }).catch(() => {})
+      if (task.complaint) {
+        await Complaint.findByIdAndUpdate(task.complaint, {
+          $push: {
+            updates: {
+              actor: req.user._id,
+              kind: 'progress',
+              message: 'Contractor approved worker evidence and forwarded it for supervisor verification.',
+              status: 'in-progress',
+            },
+          },
+        }).catch(() => {})
+      }
+      return res.json({ status: 'ok', message: 'Evidence approved and sent to supervisor for verification.', submission })
+    }
+
+    // Reject path
+    submission.contractorReview = {
+      status: 'rejected',
+      reviewedBy: req.user._id,
+      reviewedAt: now,
+      reason: trimmedReason,
+    }
+    submission.status = 'rejected'
+    submission.rejectionReason = trimmedReason
+    submission.rejectedBy = req.user._id
+    submission.rejectedAt = now
+    await submission.save()
+
+    task.status = 're-clean-required'
+    task.latestSubmission = submission._id
+    await task.save()
+
+    await recordAuditEvent({
+      actor: req.user,
+      action: 'contractor-evidence-rejected',
+      resource: task.resource,
+      task: task._id,
+      complaint: task.complaint,
+      submission: submission._id,
+      details: { message: `Contractor rejected evidence: ${trimmedReason}` },
+    }).catch(() => {})
+
+    if (task.complaint) {
+      await Complaint.findByIdAndUpdate(task.complaint, {
+        $push: {
+          updates: {
+            actor: req.user._id,
+            kind: 'rejected',
+            message: `Contractor rejected worker evidence: ${trimmedReason}`,
+            status: 'in-progress',
+          },
+        },
+      }).catch(() => {})
+    }
+
+    if (task.assignedWorker) {
+      await notifyTaskAssignment({
+        recipient: task.assignedWorker,
+        task,
+        message: `Evidence rejected by contractor: ${trimmedReason}. Please re-clean and submit new photos.`,
+      }).catch(() => {})
+    }
+
+    return res.json({ status: 'ok', message: 'Evidence rejected and moved to history.', submission })
   } catch (error) {
     return next(error)
   }

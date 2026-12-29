@@ -7,7 +7,9 @@ import {
   endorseComplaint,
   getComplaint,
   getComplaintPolicySettings,
+  inspectComplaint,
   linkComplaint,
+  listActiveResourceComplaints,
   listComplaintContractors,
   listEndorsementCandidates,
   listComplaintNotifications,
@@ -16,13 +18,16 @@ import {
   listComplaintAuditEvents,
   listSupervisors,
   markComplaintNotificationRead,
+  rejectComplaint,
   reopenComplaint,
   resolveComplaintResource,
   serveComplaintPhoto,
   serveComplaintResultPhoto,
   updateComplaintPolicySettings,
   updateComplaintStatus,
+  verifyAndCompleteComplaint,
 } from '../controllers/complaintController.js'
+import { postUploadMiddleware } from '../controllers/postController.js'
 import { authenticate, authorize } from '../middleware/authenticate.js'
 import { complaintPhotoUpload } from '../middleware/complaintPhotoUpload.js'
 import { requireSameOrigin } from '../middleware/requireSameOrigin.js'
@@ -32,6 +37,7 @@ router.use(authenticate, authorize('admin', 'supervisor', 'contractor', 'worker'
 
 router.get('/resources', listComplaintResources)
 router.get('/resources/resolve', resolveComplaintResource)
+router.get('/resource-active', authorize('student', 'faculty', 'admin', 'supervisor'), listActiveResourceComplaints)
 router.get('/endorsement-candidates', authorize('student', 'faculty'), listEndorsementCandidates)
 router.get('/policy', getComplaintPolicySettings)
 router.patch('/policy', authorize('admin'), requireSameOrigin, updateComplaintPolicySettings)
@@ -45,7 +51,10 @@ router.get('/', listComplaints)
 router.post('/', authorize('student', 'faculty'), requireSameOrigin, complaintPhotoUpload, createComplaint)
 router.get('/:complaintId', getComplaint)
 router.get('/:complaintId/audit', authorize('admin', 'supervisor'), listComplaintAuditEvents)
+router.get('/:complaintId/inspect', authorize('admin', 'supervisor', 'contractor', 'worker'), inspectComplaint)
+router.post('/:complaintId/verify-complete', authorize('admin', 'supervisor'), requireSameOrigin, postUploadMiddleware, verifyAndCompleteComplaint)
 router.patch('/:complaintId/assign', authorize('admin', 'supervisor'), requireSameOrigin, assignComplaint)
+router.post('/:complaintId/reject', authorize('admin', 'supervisor'), requireSameOrigin, rejectComplaint)
 router.patch('/:complaintId/status', authorize('admin', 'supervisor'), requireSameOrigin, updateComplaintStatus)
 router.post('/:complaintId/updates', authorize('admin', 'supervisor'), requireSameOrigin, addComplaintUpdate)
 router.patch('/:complaintId/link', authorize('admin', 'supervisor'), requireSameOrigin, linkComplaint)

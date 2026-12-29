@@ -12,7 +12,9 @@ import {
   Globe,
   Home,
   KeyRound,
+  Map as MapIcon,
   MoreHorizontal,
+  Newspaper,
   Plus,
   Search,
   UserRound,
@@ -37,15 +39,18 @@ function getInitialLanguage() {
 }
 
 function getAllPagesForRole(role) {
-  const base = [{ label: 'Home', to: '/app', icon: Home }]
+  const base = [
+    { label: 'Home', to: '/app', icon: Home },
+    { label: 'Posts', to: '/app/posts', icon: Newspaper },
+  ]
   if (role === 'admin') {
     return [
       ...base,
       { label: 'Campus resources', to: '/app/resources', icon: Building2 },
       { label: 'Cleaning tasks', to: '/app/tasks', icon: ClipboardList },
-      { label: 'Complaints', to: '/app/complaints', icon: ClipboardCheck },
+      { label: 'Complaint catalogue', to: '/app/complaints', icon: ClipboardCheck },
       { label: 'Reports & analytics', to: '/app/analytics', icon: BarChart3 },
-      { label: 'Hotspots & priorities', to: '/app/smart-tools', icon: Flame },
+      { label: 'Heatmap', to: '/app/heatmap', icon: MapIcon },
       { label: 'Cleaning schedules', to: '/app/schedules', icon: CalendarClock },
       { label: 'Staff management', to: '/app/staff', icon: Users },
       { label: 'Account management', to: '/app/accounts', icon: Users },
@@ -55,34 +60,32 @@ function getAllPagesForRole(role) {
   }
   if (role === 'supervisor') {
     return [
-      ...base,
+      { label: 'Home', to: '/app', icon: Home },
+      { label: 'Complaint catalogue', to: '/app/complaints', icon: ClipboardCheck },
       { label: 'Cleaning tasks', to: '/app/tasks', icon: ClipboardList },
       { label: 'Verify submissions', to: '/app/tasks?status=pending-verification', icon: CheckCircle2 },
-      { label: 'Complaints', to: '/app/complaints', icon: ClipboardCheck },
       { label: 'Reports & analytics', to: '/app/analytics', icon: BarChart3 },
-      { label: 'Hotspots & priorities', to: '/app/smart-tools', icon: Flame },
+      { label: 'Heatmap', to: '/app/heatmap', icon: MapIcon },
+      { label: 'Posts', to: '/app/posts', icon: Newspaper },
       { label: 'My profile', to: '/app/profile', icon: UserRound },
       { label: 'Password & security', to: '/app/security', icon: KeyRound },
     ]
   }
   if (role === 'contractor') {
     return [
-      ...base,
-      { label: 'Cleaning tasks', to: '/app/tasks', icon: ClipboardList },
-      { label: 'New complaints', to: '/app/complaints?status=open', icon: ClipboardCheck },
-      { label: 'All complaints', to: '/app/complaints', icon: ClipboardCheck },
+      { label: 'Home', to: '/app', icon: Home },
+      { label: 'Assign work', to: '/app/assign-work', icon: ClipboardList },
+      { label: 'Complaints', to: '/app/complaints', icon: ClipboardCheck },
+      { label: 'Posts', to: '/app/posts', icon: Newspaper },
       { label: 'My profile', to: '/app/profile', icon: UserRound },
       { label: 'Password & security', to: '/app/security', icon: KeyRound },
     ]
   }
   if (role === 'worker') {
     return [
-      ...base,
-      { label: 'To do', to: '/app/tasks?tab=todo', icon: ClipboardList },
-      { label: 'Done', to: '/app/tasks?tab=done', icon: CheckCircle2 },
-      { label: 'Complaints', to: '/app/complaints', icon: ClipboardCheck },
-      { label: 'My profile', to: '/app/profile', icon: UserRound },
-      { label: 'Password & security', to: '/app/security', icon: KeyRound },
+      { label: 'Dashboard', to: '/app', icon: Home },
+      { label: 'Assign work', to: '/app/assign-work', icon: ClipboardList },
+      { label: 'Profile', to: '/app/profile', icon: UserRound },
     ]
   }
   return [
@@ -98,28 +101,26 @@ function getAllPagesForRole(role) {
 function getMobileItems(role, counts) {
   if (role === 'worker') {
     return [
-      { key: 'home', label: 'Home', to: '/app', icon: Home, exact: true },
-      { key: 'todo', label: 'To do', to: '/app/tasks?tab=todo', icon: ClipboardList, badge: counts.tasks },
-      { key: 'scan', label: 'Scan', to: '/app/tasks?scan=1', icon: Camera, center: true },
-      { key: 'done', label: 'Done', to: '/app/tasks?tab=done', icon: CheckCircle2 },
+      { key: 'home', label: 'Dashboard', to: '/app', icon: Home, exact: true },
+      { key: 'assign', label: 'Assign work', to: '/app/assign-work', icon: ClipboardList, badge: counts.tasks },
       { key: 'profile', label: 'Profile', to: '/app/profile', icon: UserRound },
     ]
   }
   if (role === 'contractor') {
     return [
       { key: 'home', label: 'Home', to: '/app', icon: Home, exact: true },
-      { key: 'assign', label: 'Assign', to: '/app/tasks?status=pending', icon: ClipboardList, badge: counts.tasks },
-      { key: 'complaints', label: 'Complaints', to: '/app/complaints?status=open', icon: ClipboardCheck, center: true, badge: counts.complaints },
-      { key: 'team', label: 'Team', to: '/app/tasks', icon: Users },
+      { key: 'assign', label: 'Assign work', to: '/app/assign-work', icon: ClipboardList, badge: counts.tasks },
+      { key: 'complaints', label: 'Complaints', to: '/app/complaints', icon: ClipboardCheck, center: true, badge: counts.complaints },
+      { key: 'posts', label: 'Posts', to: '/app/posts', icon: Newspaper },
       { key: 'profile', label: 'Profile', to: '/app/profile', icon: UserRound },
     ]
   }
   if (role === 'supervisor') {
     return [
       { key: 'home', label: 'Home', to: '/app', icon: Home, exact: true },
-      { key: 'verify', label: 'Verify', to: '/app/tasks?status=pending-verification', icon: CheckCircle2, badge: counts.tasks },
-      { key: 'scan', label: 'Scan', to: '/app/tasks?scan=1', icon: Camera, center: true },
       { key: 'complaints', label: 'Complaints', to: '/app/complaints', icon: ClipboardCheck, badge: counts.complaints },
+      { key: 'scan', label: 'Scan', to: '/app/tasks?scan=1', icon: Camera, center: true },
+      { key: 'verify', label: 'Verify', to: '/app/tasks?status=pending-verification', icon: CheckCircle2, badge: counts.tasks },
       { key: 'more', label: 'More', icon: MoreHorizontal, isMore: true },
     ]
   }
@@ -145,7 +146,7 @@ function getMobileItems(role, counts) {
 function getDesktopActions(role) {
   if (role === 'admin') {
     return [
-      { label: 'Complaints', to: '/app/complaints', icon: ClipboardCheck },
+      { label: 'Complaint catalogue', to: '/app/complaints', icon: ClipboardCheck },
       { label: 'Add resource', to: '/app/resources', icon: Plus },
       { label: 'Reports', to: '/app/analytics', icon: BarChart3 },
       { label: 'Staff', to: '/app/staff', icon: Users },
@@ -153,24 +154,25 @@ function getDesktopActions(role) {
   }
   if (role === 'supervisor') {
     return [
+      { label: 'Complaint catalogue', to: '/app/complaints', icon: ClipboardCheck },
       { label: 'Verify work', to: '/app/tasks?status=pending-verification', icon: CheckCircle2 },
-      { label: 'Complaints', to: '/app/complaints', icon: ClipboardCheck },
       { label: 'Reports', to: '/app/analytics', icon: BarChart3 },
-      { label: 'Hotspots', to: '/app/smart-tools', icon: Flame },
+      { label: 'Heatmap', to: '/app/heatmap', icon: MapIcon },
+      { label: 'Posts', to: '/app/posts', icon: Newspaper },
     ]
   }
   if (role === 'contractor') {
     return [
-      { label: 'Assign tasks', to: '/app/tasks?status=pending', icon: ClipboardList },
-      { label: 'New complaints', to: '/app/complaints?status=open', icon: ClipboardCheck },
-      { label: 'Task board', to: '/app/tasks', icon: Users },
+      { label: 'Assign work', to: '/app/assign-work', icon: ClipboardList },
+      { label: 'Complaints', to: '/app/complaints', icon: ClipboardCheck },
+      { label: 'Posts', to: '/app/posts', icon: Newspaper },
     ]
   }
   if (role === 'worker') {
     return [
-      { label: 'To do', to: '/app/tasks?tab=todo', icon: ClipboardList },
-      { label: 'Scan QR', to: '/app/tasks?scan=1', icon: Camera },
-      { label: 'Done', to: '/app/tasks?tab=done', icon: CheckCircle2 },
+      { label: 'Dashboard', to: '/app', icon: Home },
+      { label: 'Assign work', to: '/app/assign-work', icon: ClipboardList },
+      { label: 'Profile', to: '/app/profile', icon: UserRound },
     ]
   }
   return [

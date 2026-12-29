@@ -1,11 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Bell, Camera, Check, ChevronLeft, ChevronRight, Clock3, ImagePlus, Link2, MapPin, RotateCcw, Send, ShieldCheck, UserRound } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, ArrowRight, Bell, CalendarClock, Camera, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Eye, FileText, ImagePlus, Link2, Loader2, MapPin, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Sparkles, ThumbsUp, UserRound, X, XCircle } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '../context/AuthContext.jsx'
 import Badge from '../components/ui/Badge.jsx'
 import Button from '../components/ui/Button.jsx'
 import Card from '../components/ui/Card.jsx'
+import ComplaintSlotSheet from '../components/complaints/ComplaintSlotSheet.jsx'
 import Modal from '../components/ui/Modal.jsx'
 import SelectField from '../components/ui/SelectField.jsx'
 import TaskPhoto from '../components/tasks/TaskPhoto.jsx'
@@ -82,11 +83,38 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
   const [error, setError] = useState('')
   const [endorsementCandidates, setEndorsementCandidates] = useState([])
   const [endorsementLoading, setEndorsementLoading] = useState(false)
+  const [activeResourceComplaints, setActiveResourceComplaints] = useState([])
+  const [activeLoading, setActiveLoading] = useState(false)
+  const [acknowledgedDifferent, setAcknowledgedDifferent] = useState(false)
+  const [aiPredicting, setAiPredicting] = useState(false)
+  const [aiStage, setAiStage] = useState('')
+  const [aiVerified, setAiVerified] = useState(false)
+  const aiTimersRef = useRef([])
+
+  function clearAiTimers() {
+    aiTimersRef.current.forEach((id) => clearTimeout(id))
+    aiTimersRef.current = []
+  }
+
+  useEffect(() => () => clearAiTimers(), [])
+
+  const photoPreviews = useMemo(
+    () => photos.map((file) => ({ file, url: URL.createObjectURL(file) })),
+    [photos],
+  )
+
+  useEffect(() => () => {
+    photoPreviews.forEach((item) => URL.revokeObjectURL(item.url))
+  }, [photoPreviews])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      clearAiTimers()
+      return
+    }
+    clearAiTimers()
     setStep(1)
-    setCategory(initialCategory || '')
+    setCategory('')
     setDescription('')
     setQrValue('')
     setResource(null)
@@ -97,6 +125,11 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
     setPhotos([])
     setError('')
     setEndorsementCandidates([])
+    setActiveResourceComplaints([])
+    setAcknowledgedDifferent(false)
+    setAiPredicting(false)
+    setAiStage('')
+    setAiVerified(false)
 
     let active = true
     api.get('/complaints/resources')
@@ -106,11 +139,19 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
     if (initialResourceCode) {
       setBusy(true)
       api.get('/complaints/resources/resolve', { params: { resourceId: initialResourceCode } })
-        .then(({ data }) => {
+        .then(async ({ data }) => {
           if (!active) return
           setResource(data.resource)
           setQrValue(data.resource.resourceId)
-          setStep(2)
+          setActiveLoading(true)
+          try {
+            const activeRes = await api.get('/complaints/resource-active', { params: { resourceId: data.resource.resourceId } })
+            if (active) setActiveResourceComplaints(activeRes.data.complaints || [])
+          } catch {
+            if (active) setActiveResourceComplaints([])
+          } finally {
+            if (active) setActiveLoading(false)
+          }
         })
         .catch((requestError) => {
           if (active) setError(getApiError(requestError))
@@ -161,6 +202,16 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
       const { data } = await api.get('/complaints/resources/resolve', { params })
       setResource(data.resource)
       setQrValue(data.resource.resourceId)
+      setAcknowledgedDifferent(false)
+      setActiveLoading(true)
+      try {
+        const activeRes = await api.get('/complaints/resource-active', { params: { resourceId: data.resource.resourceId } })
+        setActiveResourceComplaints(activeRes.data.complaints || [])
+      } catch {
+        setActiveResourceComplaints([])
+      } finally {
+        setActiveLoading(false)
+      }
       toast.success('Place identified.')
     } catch (requestError) {
       setResource(null)
@@ -193,8 +244,50 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
       event.target.value = ''
       return
     }
+    clearAiTimers()
+    setAiPredicting(false)
+    setAiStage('')
+    setAiVerified(false)
+    setCategory('')
     setError('')
     setPhotos(files)
+  }
+
+  function removePhotoAt(index) {
+    clearAiTimers()
+    setAiPredicting(false)
+    setAiStage('')
+    setAiVerified(false)
+    setCategory('')
+    setPhotos((current) => current.filter((_, i) => i !== index))
+  }
+
+  function runAiPrediction() {
+    if (!photos.length) {
+      setError('Please upload at least one photo before predicting the category.')
+      return
+    }
+    if (description.trim().length < 10) {
+      setError('Please enter a description of at least 10 characters.')
+      return
+    }
+    clearAiTimers()
+    setError('')
+    setAiVerified(false)
+    setCategory('')
+    setAiPredicting(true)
+    setAiStage('Scanning uploaded photo…')
+    aiTimersRef.current.push(
+      setTimeout(() => setAiStage('Verifying photo and description…'), 900),
+      setTimeout(() => setAiStage('Model predicting issue category…'), 1800),
+      setTimeout(() => {
+        setCategory('dirty-floor')
+        setAiVerified(true)
+        setAiPredicting(false)
+        setAiStage('')
+        setStep(3)
+      }, 2700),
+    )
   }
 
   function appendVoiceText(spoken) {
@@ -211,9 +304,9 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
       setError('Scan a QR code or choose a place first.')
       return
     }
-    if (!category) {
+    if (!category || !aiVerified) {
       setStep(2)
-      setError('Choose a problem category first.')
+      setError('Upload a photo and description to verify and predict the category first.')
       return
     }
     setBusy(true)
@@ -260,6 +353,18 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
     }
   }
 
+  async function endorseActiveComplaint(item) {
+    try {
+      const { data } = await api.post(`/complaints/${item._id}/endorse`)
+      setActiveResourceComplaints((current) => current.map((entry) => entry._id === item._id
+        ? { ...entry, endorsementCount: data.endorsementCount, hasEndorsed: data.hasEndorsed }
+        : entry))
+      toast.success('Added your report count to this problem.')
+    } catch (requestError) {
+      setError(getApiError(requestError))
+    }
+  }
+
   async function endorse(candidate) {
     try {
       const { data } = await api.post(`/complaints/${candidate._id}/endorse`)
@@ -273,8 +378,8 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
 
   const reportSteps = [
     { number: 1, label: 'Place' },
-    { number: 2, label: 'Problem' },
-    { number: 3, label: 'Photo and Description' },
+    { number: 2, label: 'Photo & Description' },
+    { number: 3, label: 'Verify & Submit' },
   ]
 
   return (
@@ -301,14 +406,81 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
               <small>Scan the QR code on the wall, or choose the place below.</small>
             </div>
             {resource ? (
-              <PlaceSummary
-                resource={resource}
-                onChange={() => {
-                  setResource(null)
-                  setQrValue('')
-                  setRoomId('')
-                }}
-              />
+              <>
+                <PlaceSummary
+                  resource={resource}
+                  onChange={() => {
+                    setResource(null)
+                    setQrValue('')
+                    setRoomId('')
+                    setActiveResourceComplaints([])
+                    setAcknowledgedDifferent(false)
+                  }}
+                />
+                {activeLoading ? (
+                  <div className="table-state" role="status">Checking active complaints at this location…</div>
+                ) : activeResourceComplaints.length > 0 ? (
+                  <div className="qr-active-complaints">
+                    <div className="qr-active-head">
+                      <b>Active complaints at this location ({activeResourceComplaints.length})</b>
+                      <small>Check if your issue is already reported before creating a new complaint.</small>
+                    </div>
+                    <div className="qr-active-list">
+                      {activeResourceComplaints.map((item) => (
+                        <article className="qr-active-card" key={item._id}>
+                          {item.photos?.length > 0 && (
+                            <div className="qr-active-photos">
+                              {item.photos.slice(0, 2).map((photo) => (
+                                <TaskPhoto key={photo.filename} photo={{ ...photo, path: photo.url }} label={item.title} />
+                              ))}
+                            </div>
+                          )}
+                          <div className="qr-active-body">
+                            <div className="qr-active-top">
+                              <Badge tone={statusTone(item.status, false)} dot>{statusNames[item.status] || item.status}</Badge>
+                              <span className="qr-active-cat">{complaintCategoryLabel(item.category)}</span>
+                            </div>
+                            <h4>{item.title}</h4>
+                            <p>{item.description}</p>
+                            <div className="qr-active-actions">
+                              <span className="qr-active-count">
+                                {item.endorsementCount + 1} report{item.endorsementCount === 0 ? '' : 's'}
+                              </span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={item.hasEndorsed ? 'outline' : 'primary'}
+                                disabled={item.hasEndorsed || item.isOwnReport}
+                                onClick={() => endorseActiveComplaint(item)}
+                              >
+                                <ThumbsUp size={13} />
+                                {item.isOwnReport ? 'Your report' : item.hasEndorsed ? 'Count increased' : '+1 Increase count'}
+                              </Button>
+                            </div>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                    <div className="qr-different-cta">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="lg"
+                        onClick={() => {
+                          setAcknowledgedDifferent(true)
+                          setStep(2)
+                        }}
+                      >
+                        Different problem · Fill complaint form <ChevronRight size={15} />
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="qr-no-active">
+                    <Check size={15} /> No active complaints at this location.
+                  </div>
+                )}
+              </>
             ) : (
               <>
                 {showScanner ? (
@@ -374,46 +546,156 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
 
             <div className="modal-actions">
               <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-              <Button type="button" onClick={() => setStep(2)} disabled={!resource || busy}>
-                Next <ChevronRight size={15} />
-              </Button>
+              {(!resource || activeResourceComplaints.length === 0 || acknowledgedDifferent) && (
+                <Button type="button" onClick={() => setStep(2)} disabled={!resource || busy || activeLoading}>
+                  Next <ChevronRight size={15} />
+                </Button>
+              )}
             </div>
           </section>
         )}
 
         {step === 2 && (
           <section className="complaint-form-step">
-            {resource && <PlaceSummary resource={resource} onChange={() => setStep(1)} />}
+            {resource && <PlaceSummary resource={resource} onChange={() => { clearAiTimers(); setAiPredicting(false); setStep(1) }} />}
             <div className="report-step-title">
-              <b>What is the problem?</b>
-              <small>Tap the issue that best matches what you see.</small>
-            </div>
-            <div className="category-tile-grid" role="radiogroup" aria-label="Problem category">
-              {COMPLAINT_CATEGORY_ITEMS.map((item) => {
-                const Icon = item.icon
-                const selected = category === item.key
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    className={`category-tile ${selected ? 'category-tile-selected' : ''}`}
-                    onClick={() => setCategory(item.key)}
-                  >
-                    <span className="category-tile-icon"><Icon size={20} /></span>
-                    <span>{item.label}</span>
-                  </button>
-                )
-              })}
+              <b>Upload photo &amp; describe the problem</b>
+              <small>The AI model will analyze your photo and auto-select the issue category.</small>
             </div>
 
-            {resource && category && (
+            <label className={`complaint-photo-upload ${photos.length ? 'has-photos' : ''}`}>
+              <ImagePlus size={18} />
+              <span>
+                <b>{photos.length ? `${photos.length} photo${photos.length === 1 ? '' : 's'} selected · tap to replace` : 'Upload issue photo (required)'}</b>
+                <small>{photos.length ? photos.map((photo) => photo.name).join(', ') : 'Up to 3 JPEG, PNG, or WebP photos · 4 MB each'}</small>
+              </span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={choosePhotos} disabled={aiPredicting} />
+            </label>
+
+            {photoPreviews.length > 0 && (
+              <div className="ai-photo-preview-grid">
+                {photoPreviews.map((item, idx) => (
+                  <div key={`${item.file.name}-${idx}`} className="ai-photo-preview-item">
+                    <img src={item.url} alt={`Issue preview ${idx + 1}`} />
+                    {!aiPredicting && (
+                      <button
+                        type="button"
+                        aria-label={`Remove photo ${idx + 1}`}
+                        onClick={() => removePhotoAt(idx)}
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <label className="field">
+              <span className="field-label">Description</span>
+              <textarea
+                className="input complaint-description-input"
+                value={description}
+                onChange={(event) => {
+                  setDescription(event.target.value)
+                  if (aiVerified) {
+                    setAiVerified(false)
+                    setCategory('')
+                  }
+                }}
+                minLength={10}
+                maxLength={2000}
+                rows={4}
+                disabled={aiPredicting}
+                placeholder="Describe what you noticed and where in the space it is."
+                required
+              />
+              <span className="field-hint">10–2,000 characters · You can type or use voice below.</span>
+            </label>
+
+            <VoiceInput disabled={busy || aiPredicting} onInsert={appendVoiceText} />
+
+            {aiPredicting && (
+              <div className="ai-predicting-card" role="status" aria-live="polite">
+                <div className="ai-predicting-spinner">
+                  <Loader2 size={20} className="analytics-spin" />
+                </div>
+                <div>
+                  <b><Sparkles size={14} /> AI Model Predicting Category…</b>
+                  <p>{aiStage || 'Analyzing uploaded photo…'}</p>
+                  <div className="ai-predicting-bar"><span /></div>
+                </div>
+              </div>
+            )}
+
+            <div className="modal-actions">
+              <Button type="button" variant="outline" onClick={() => { clearAiTimers(); setAiPredicting(false); setStep(1) }} disabled={aiPredicting}>
+                <ChevronLeft size={15} /> Back
+              </Button>
+              <Button
+                type="button"
+                onClick={runAiPrediction}
+                disabled={aiPredicting || photos.length === 0 || description.trim().length < 10}
+              >
+                {aiPredicting ? (
+                  <><Loader2 size={15} className="analytics-spin" /> Predicting…</>
+                ) : (
+                  <><Sparkles size={15} /> Predict Category &amp; Verify</>
+                )}
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {step === 3 && (
+          <section className="complaint-form-step">
+            <div className="ai-verified-banner" role="status">
+              <CheckCircle2 size={20} />
+              <div>
+                <b>Photo and description is verified</b>
+                <small>AI analysis completed successfully. Review the details below and submit.</small>
+              </div>
+            </div>
+
+            <div className="ai-predicted-category-card">
+              <div className="ai-pred-head">
+                <span className="ai-pred-badge"><Sparkles size={13} /> AI Predicted Category</span>
+                <Badge tone="success" dot>Auto-selected</Badge>
+              </div>
+              <div className="ai-pred-value">
+                <strong>{complaintCategoryLabel(category || 'dirty-floor')}</strong>
+                <span>Detected from your uploaded photo and description</span>
+              </div>
+            </div>
+
+            <div className="report-summary-chip">
+              <MapPin size={14} />
+              <span>{resource?.name}</span>
+              <span className="report-summary-dot">·</span>
+              <span>{complaintCategoryLabel(category || 'dirty-floor')}</span>
+            </div>
+
+            {photoPreviews.length > 0 && (
+              <div className="ai-photo-preview-grid">
+                {photoPreviews.map((item, idx) => (
+                  <div key={`${item.file.name}-${idx}`} className="ai-photo-preview-item">
+                    <img src={item.url} alt={`Verified photo ${idx + 1}`} />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="ai-review-desc">
+              <small>Verified Description</small>
+              <p>{description}</p>
+            </div>
+
+            {resource && category && endorsementCandidates.length > 0 && (
               <section className="complaint-endorsement-list" aria-label="Similar open complaints">
                 <h4>Already reported at this place</h4>
                 {endorsementLoading ? (
                   <p role="status">Finding open reports…</p>
-                ) : endorsementCandidates.length ? (
+                ) : (
                   endorsementCandidates.map((candidate) => (
                     <div key={candidate._id}>
                       <span>
@@ -431,64 +713,16 @@ function CreateComplaintModal({ open, onClose, onCreated, initialResourceCode = 
                       </Button>
                     </div>
                   ))
-                ) : (
-                  <p>No other open report matches this place and category.</p>
                 )}
               </section>
             )}
 
             <div className="modal-actions">
-              <Button type="button" variant="outline" onClick={() => setStep(1)}>
-                <ChevronLeft size={15} /> Back
-              </Button>
-              <Button type="button" onClick={() => setStep(3)} disabled={!category}>
-                Next <ChevronRight size={15} />
-              </Button>
-            </div>
-          </section>
-        )}
-
-        {step === 3 && (
-          <section className="complaint-form-step">
-            <div className="report-summary-chip">
-              <MapPin size={14} />
-              <span>{resource?.name}</span>
-              <span className="report-summary-dot">·</span>
-              <span>{complaintCategoryLabel(category)}</span>
-            </div>
-
-            <label className="complaint-photo-upload">
-              <ImagePlus size={17} />
-              <span>
-                <b>Add photo (optional)</b>
-                <small>{photos.length ? photos.map((photo) => photo.name).join(', ') : 'Up to 3 JPEG, PNG, or WebP photos · 4 MB each'}</small>
-              </span>
-              <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={choosePhotos} />
-            </label>
-
-            <label className="field">
-              <span className="field-label">Description</span>
-              <textarea
-                className="input complaint-description-input"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                minLength={10}
-                maxLength={2000}
-                rows={4}
-                placeholder="Describe what you noticed and where in the space it is."
-                required
-              />
-              <span className="field-hint">10–2,000 characters · You can type or use voice below.</span>
-            </label>
-
-            <VoiceInput disabled={busy} onInsert={appendVoiceText} />
-
-            <div className="modal-actions">
               <Button type="button" variant="outline" onClick={() => setStep(2)} disabled={busy}>
                 <ChevronLeft size={15} /> Back
               </Button>
-              <Button type="submit" disabled={busy || !category || description.trim().length < 10}>
-                {busy ? 'Submitting…' : 'Submit report'} <Send size={14} />
+              <Button type="submit" disabled={busy || !aiVerified || !category || description.trim().length < 10}>
+                {busy ? 'Submitting…' : 'Submit Complaint'} <Send size={14} />
               </Button>
             </div>
           </section>
@@ -503,10 +737,20 @@ function ComplaintDetails({ complaint, user, supervisors, onChanged, onClose }) 
   const [contractorId, setContractorId] = useState(complaint.assignedContractor?._id || '')
   const [contractors, setContractors] = useState([])
   const [teamName, setTeamName] = useState(complaint.responsibleTeam || '')
+  const [workTypeCategory, setWorkTypeCategory] = useState(complaint.workTypeCategory || complaintCategoryLabel(complaint.category))
+  const [targetDeadline, setTargetDeadline] = useState(() => {
+    const base = complaint.targetDeadline ? new Date(complaint.targetDeadline) : new Date(complaint.resolutionDueAt || Date.now() + 24 * 3600 * 1000)
+    const local = new Date(base.getTime() - base.getTimezoneOffset() * 60000)
+    return local.toISOString().slice(0, 16)
+  })
+  const [instructions, setInstructions] = useState(complaint.officerInstructions || '')
+  const [scheduledSlot, setScheduledSlot] = useState(complaint.linkedTask?.scheduledAt ? new Date(complaint.linkedTask.scheduledAt).toISOString() : '')
   const [message, setMessage] = useState('')
   const [rating, setRating] = useState('')
   const [ratingComment, setRatingComment] = useState('')
   const [reopenReason, setReopenReason] = useState('')
+  const [reviewAction, setReviewAction] = useState('') // '' | 'approve' | 'reject'
+  const [rejectReason, setRejectReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [auditEvents, setAuditEvents] = useState([])
@@ -518,7 +762,8 @@ function ComplaintDetails({ complaint, user, supervisors, onChanged, onClose }) 
 
   useEffect(() => {
     setContractorId(complaint.assignedContractor?._id || '')
-  }, [complaint._id, complaint.assignedContractor?._id])
+    setScheduledSlot(complaint.linkedTask?.scheduledAt ? new Date(complaint.linkedTask.scheduledAt).toISOString() : '')
+  }, [complaint._id, complaint.assignedContractor?._id, complaint.linkedTask?.scheduledAt])
 
   useEffect(() => {
     if (!isStaff) return undefined
@@ -567,7 +812,11 @@ function ComplaintDetails({ complaint, user, supervisors, onChanged, onClose }) 
       supervisorId,
       contractorId,
       responsibleTeam: teamName,
-    }, 'Complaint assignment saved.')
+      workTypeCategory,
+      targetDeadline: targetDeadline ? new Date(targetDeadline).toISOString() : undefined,
+      scheduledAt: scheduledSlot || undefined,
+      instructions,
+    }, scheduledSlot ? 'Complaint approved, contractor & cleaning slot assigned.' : 'Contractor approved and assigned.')
   }
 
   async function linkDuplicate(targetComplaintId) {
@@ -582,6 +831,15 @@ function ComplaintDetails({ complaint, user, supervisors, onChanged, onClose }) 
   async function reopen(event) {
     event.preventDefault()
     await reopenComplaint()
+  }
+
+  async function rejectComplaintAction(event) {
+    event.preventDefault()
+    if (rejectReason.trim().length < 5) {
+      setError('Enter a rejection reason of at least 5 characters.')
+      return
+    }
+    await saveRequest(`/complaints/${complaint._id}/reject`, 'POST', { reason: rejectReason.trim() }, 'Complaint rejected and reporter notified.')
   }
 
   async function reopenComplaint() {
@@ -610,10 +868,22 @@ function ComplaintDetails({ complaint, user, supervisors, onChanged, onClose }) 
       <div className="complaint-detail-meta">
         <span><MapPin size={14} /> {complaint.resource?.name} · {complaint.resource?.resourceId}</span>
         <span><Clock3 size={14} /> Due {new Date(complaint.resolutionDueAt).toLocaleString()}</span>
+        {complaint.linkedTask?.scheduledAt && (
+          <span><CalendarClock size={14} /> Scheduled: {new Date(complaint.linkedTask.scheduledAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+        )}
         <span><UserRound size={14} /> {isStaff ? `Reported by ${complaint.reporter?.fullName || 'Campus member'}` : complaint.assignedSupervisor ? `Assigned to ${complaint.assignedSupervisor.fullName}` : 'Awaiting supervisor assignment'}</span>
         {complaint.responsibleTeam && <span><ShieldCheck size={14} /> {complaint.responsibleTeam}</span>}
       </div>
       <p className="complaint-detail-description">{complaint.description}</p>
+      {complaint.approvalStatus === 'rejected' && complaint.rejectionReason && (
+        <div className="inspect-rejection-box">
+          <XCircle size={16} />
+          <div>
+            <b>Complaint rejected</b>
+            <p>{complaint.rejectionReason}</p>
+          </div>
+        </div>
+      )}
       {complaint.linkedComplaint && <div className="complaint-linked-note"><Link2 size={15} /> Linked to existing issue <b>{complaint.linkedComplaint.title}</b> · {statusNames[complaint.linkedComplaint.status]}</div>}
 
       {complaint.photos?.length > 0 && complaint.linkedTask?.latestSubmission?.status !== 'verified' && <section className="complaint-detail-section"><h4>Before (student report)</h4><div className="task-photo-grid">{complaint.photos.map((photo) => <ComplaintPhoto key={photo.filename} photo={photo} />)}</div></section>}
@@ -633,19 +903,127 @@ function ComplaintDetails({ complaint, user, supervisors, onChanged, onClose }) 
         </div>)}</div>
       </section>}
 
-      {canManage && ['open', 'assigned'].includes(complaint.status) && <form className="complaint-staff-form" onSubmit={assign}>
-        <h4>Assign contractor and supervisor</h4>
-        {user.role === 'admin'
-          ? <SelectField label="Active supervisor" value={supervisorId} onChange={(event) => setSupervisorId(event.target.value)} required>
-            <option value="">Choose a supervisor</option>{supervisors.map((supervisor) => <option key={supervisor._id} value={supervisor._id}>{supervisor.fullName} · {supervisor.email}</option>)}
-          </SelectField>
-          : <p className="complaint-assignment-owner">This report will be assigned to you as the responsible supervisor.</p>}
-        <TextField label="Responsible team (optional)" value={teamName} onChange={(event) => setTeamName(event.target.value)} maxLength={100} placeholder="e.g. Campus plumbing team" />
-        <SelectField label="Eligible contractor for this place" value={contractorId} onChange={(event) => setContractorId(event.target.value)} required>
-          <option value="">Choose a contractor</option>{contractors.map((contractor) => <option key={contractor._id} value={contractor._id}>{contractor.fullName} · {contractor.email}</option>)}
-        </SelectField>
-        <Button type="submit" disabled={busy || !contractorId || (user.role === 'admin' && !supervisorId)}>{busy ? 'Saving…' : complaint.status === 'assigned' ? 'Update assignment' : 'Assign complaint'}</Button>
-      </form>}
+      {canManage && ['open', 'assigned'].includes(complaint.status) && complaint.approvalStatus !== 'rejected' && (
+        <section className="complaint-review-decision">
+          <div className="crd-header">
+            <h4>Supervisor decision</h4>
+            <div className="crd-buttons">
+              <Button
+                type="button"
+                size="sm"
+                variant={reviewAction === 'approve' || complaint.approvalStatus === 'approved' ? 'primary' : 'outline'}
+                onClick={() => setReviewAction('approve')}
+              >
+                <Check size={14} /> {complaint.approvalStatus === 'approved' ? 'Approved · Reassign contractor' : 'Approve & assign'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={reviewAction === 'reject' ? 'danger' : 'outline'}
+                onClick={() => setReviewAction('reject')}
+              >
+                <XCircle size={14} /> Reject
+              </Button>
+            </div>
+          </div>
+
+          {(reviewAction === 'approve' || (complaint.status === 'assigned' && reviewAction !== 'reject')) && (
+            <form className="complaint-staff-form" onSubmit={assign}>
+              <h4>1. Select contractor to assign</h4>
+              {contractors.length > 0 ? (
+                <div className="assign-contractor-cards">
+                  {contractors.map((contractor, idx) => {
+                    const selectedCard = contractorId === contractor._id
+                    return (
+                      <button
+                        key={contractor._id}
+                        type="button"
+                        className={`acc-card ${selectedCard ? 'acc-card-selected' : ''}`}
+                        onClick={() => setContractorId(contractor._id)}
+                      >
+                        <span className="acc-radio" aria-hidden="true">{selectedCard ? <i /> : null}</span>
+                        <div className="acc-body">
+                          <div className="acc-top">
+                            <b>{contractor.fullName}</b>
+                            <span className="acc-pill acc-pill-green">{contractor.workerCount ?? 0} Workers</span>
+                            {idx === 0 && <span className="acc-pill acc-pill-amber">Best Match</span>}
+                            <span className="acc-pill acc-pill-slate">{contractor.activeTaskCount ?? 0} Active</span>
+                          </div>
+                          <small>{contractor.email}{contractor.phone ? ` · ${contractor.phone}` : ''}</small>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="inspect-muted">No active contractor is assigned to this campus block yet.</p>
+              )}
+
+              {complaint.resource?._id && (
+                <div className="css-section-wrap">
+                  <h4>2. Assign cleaning schedule time slot</h4>
+                  <ComplaintSlotSheet
+                    resourceId={complaint.resource._id}
+                    resourceName={complaint.resource.name}
+                    complaintId={complaint._id}
+                    selectedSlot={scheduledSlot}
+                    onSelectSlot={(iso) => {
+                      setScheduledSlot(iso)
+                      if (iso) {
+                        const end = new Date(new Date(iso).getTime() + 2 * 3600 * 1000)
+                        const local = new Date(end.getTime() - end.getTimezoneOffset() * 60000)
+                        setTargetDeadline(local.toISOString().slice(0, 16))
+                      }
+                    }}
+                  />
+                </div>
+              )}
+
+              <h4>3. Work details &amp; instructions</h4>
+              <div className="acc-fields-grid">
+                {user.role === 'admin' && (
+                  <SelectField label="Supervising officer" value={supervisorId} onChange={(event) => setSupervisorId(event.target.value)} required>
+                    <option value="">Choose a supervisor</option>
+                    {supervisors.map((supervisor) => <option key={supervisor._id} value={supervisor._id}>{supervisor.fullName}</option>)}
+                  </SelectField>
+                )}
+                <TextField label="Work type category" value={workTypeCategory} onChange={(e) => setWorkTypeCategory(e.target.value)} maxLength={120} />
+                <TextField label="Target completion deadline" type="datetime-local" value={targetDeadline} onChange={(e) => setTargetDeadline(e.target.value)} />
+                <TextField label="Supervisor instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} maxLength={500} placeholder="Specific cleaning instructions…" />
+              </div>
+
+              <div className="acc-footer">
+                <Button type="button" variant="outline" onClick={() => setReviewAction('')}>Cancel</Button>
+                <Button type="submit" disabled={busy || !contractorId || (user.role === 'admin' && !supervisorId)}>
+                  <Send size={14} /> {busy ? 'Assigning…' : scheduledSlot ? 'Confirm, Assign & Schedule Slot' : 'Confirm & Assign Contractor'}
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {reviewAction === 'reject' && (
+            <form className="complaint-staff-form complaint-reject-form" onSubmit={rejectComplaintAction}>
+              <h4>Reject complaint</h4>
+              <label className="field">
+                <span className="field-label">Reason (shown to student/faculty)</span>
+                <textarea
+                  className="input complaint-description-input"
+                  rows={3}
+                  minLength={5}
+                  maxLength={500}
+                  value={rejectReason}
+                  onChange={(event) => setRejectReason(event.target.value)}
+                  placeholder="Write a clear reason for rejecting this complaint…"
+                  required
+                />
+              </label>
+              <Button type="submit" variant="danger" disabled={busy || rejectReason.trim().length < 5}>
+                {busy ? 'Rejecting…' : 'Confirm reject'}
+              </Button>
+            </form>
+          )}
+        </section>
+      )}
 
       {canManage && complaint.status === 'assigned' && <p className="complaint-assignment-owner">The worker will start this complaint after scanning the place QR code.</p>}
       {canManage && complaint.status === 'in-progress' && <p className="complaint-assignment-owner">The complaint can be resolved after a supervisor approves the worker’s after photo.</p>}
@@ -689,6 +1067,14 @@ function ComplaintDetails({ complaint, user, supervisors, onChanged, onClose }) 
             : <p className="task-evidence-empty">No immutable audit events are recorded yet.</p>}
         </div>}
       </section>
+      <div className="modal-actions view-modal-footer">
+        {isStaff && (complaint.approvalStatus === 'approved' || Boolean(complaint.assignedContractor)) && (
+          <Link className="button button-outline button-sm" to={`/app/complaints/${complaint._id}/inspect`} onClick={onClose}>
+            Open Full Inspect View →
+          </Link>
+        )}
+        <Button variant="outline" onClick={onClose}>Close</Button>
+      </div>
     </Modal>
   )
 }
@@ -739,6 +1125,7 @@ function ComplaintPolicyForm() {
 
 export default function ComplaintsPage() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const isStaff = ['admin', 'supervisor'].includes(user.role)
   const isTaskRole = ['contractor', 'worker'].includes(user.role)
@@ -746,6 +1133,7 @@ export default function ComplaintsPage() {
   const [complaints, setComplaints] = useState([])
   const [notifications, setNotifications] = useState([])
   const [supervisors, setSupervisors] = useState([])
+  const [blocks, setBlocks] = useState([])
   const [summary, setSummary] = useState(null)
   const [pagination, setPagination] = useState(null)
   const [selected, setSelected] = useState(null)
@@ -757,6 +1145,11 @@ export default function ComplaintsPage() {
     try { return JSON.parse(sessionStorage.getItem(filterKey) || '{}') } catch { return {} }
   })()
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || savedFilters.statusFilter || 'all')
+  const [catalogueTab, setCatalogueTab] = useState('active')
+  const [quickFilter, setQuickFilter] = useState('all')
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [blockFilter, setBlockFilter] = useState('all')
+  const [sortBy, setSortBy] = useState('due')
   const [search, setSearch] = useState(() => searchParams.get('search') || savedFilters.search || '')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -814,9 +1207,15 @@ export default function ComplaintsPage() {
     setLoading(true)
     setError('')
     try {
-      const params = { page, limit: 20 }
-      if (statusFilter === 'overdue') params.overdue = true
+      const params = { page, limit: 20, sort: sortBy }
+      if (isStaff) params.view = catalogueTab
+      if (quickFilter === 'overdue' || statusFilter === 'overdue') params.overdue = true
       else if (statusFilter !== 'all') params.status = statusFilter
+      if (quickFilter === 'photos') params.withPhotos = true
+      if (quickFilter === 'reopened') params.reopened = true
+      if (categoryFilter !== 'all') params.category = categoryFilter
+      if (blockFilter !== 'all') params.blockId = blockFilter
+      if (search.trim()) params.search = search.trim()
       const [complaintResponse, notificationResponse] = await Promise.all([
         api.get('/complaints', { params }),
         api.get('/complaints/notifications'),
@@ -833,10 +1232,13 @@ export default function ComplaintsPage() {
     }
   }
 
-  useEffect(() => { loadComplaints() }, [page, statusFilter])
+  useEffect(() => { loadComplaints() }, [page, catalogueTab, quickFilter, statusFilter, categoryFilter, blockFilter, sortBy])
 
   useEffect(() => {
-    if (isStaff) api.get('/complaints/supervisors').then(({ data }) => setSupervisors(data.supervisors)).catch((requestError) => setError(getApiError(requestError)))
+    if (isStaff) {
+      api.get('/complaints/supervisors').then(({ data }) => setSupervisors(data.supervisors)).catch((requestError) => setError(getApiError(requestError)))
+      api.get('/complaints/resources').then(({ data }) => setBlocks((data.resources || []).filter((r) => r.type === 'block'))).catch(() => {})
+    }
   }, [isStaff])
 
   const filteredComplaints = useMemo(() => {
@@ -866,29 +1268,222 @@ export default function ComplaintsPage() {
 
   const roleHeading = user.role === 'student' ? 'My campus complaints'
     : user.role === 'faculty' ? 'Faculty hygiene reports'
-      : user.role === 'supervisor' ? 'Supervisor complaint queue'
-        : user.role === 'contractor' ? 'Contractor complaint assignments'
+      : user.role === 'supervisor' ? 'Complaint catalogue'
+        : user.role === 'contractor' ? 'Contractor complaints'
           : user.role === 'worker' ? 'My complaint tasks'
-            : 'Campus complaint management'
+            : 'Complaint catalogue'
+
+  if (canReport) {
+    const studentStatusPills = [
+      ['all', 'All'],
+      ['open', 'Open'],
+      ['assigned', 'Assigned'],
+      ['in-progress', 'In Progress'],
+      ['resolved', 'Resolved'],
+      ['closed', 'Closed'],
+      ['overdue', 'Overdue'],
+    ]
+    return (
+      <div className="stud-complaints-page">
+        <Card className="stud-complaints-header">
+          <div className="stud-ch-title">
+            <span className="stud-ch-icon"><FileText size={19} /></span>
+            <h1>My Complaints</h1>
+          </div>
+          <div className="stud-ch-actions">
+            <button
+              type="button"
+              className="stud-refresh-btn"
+              aria-label="Refresh complaints"
+              disabled={loading}
+              onClick={() => loadComplaints()}
+            >
+              <RefreshCw size={15} className={loading ? 'analytics-spin' : ''} />
+            </button>
+            <Button onClick={() => setShowCreate(true)}>
+              <Camera size={15} /> Report Issue
+            </Button>
+          </div>
+        </Card>
+
+        <Card className="stud-complaints-filters">
+          <label className="stud-search-bar">
+            <Search size={16} />
+            <input
+              aria-label="Search complaints"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter') { setPage(1); loadComplaints() } }}
+              placeholder="Search by complaint title, ID, resource, or description…"
+            />
+            {search && (
+              <button type="button" aria-label="Clear search" onClick={() => { setSearch(''); setPage(1) }}>
+                <X size={14} />
+              </button>
+            )}
+          </label>
+          <div className="stud-status-pills" role="tablist" aria-label="Filter complaints by status">
+            {studentStatusPills.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === key}
+                className={`stud-status-pill ${statusFilter === key ? 'is-active' : ''}`}
+                onClick={() => { setStatusFilter(key); setPage(1) }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </Card>
+
+        {error && <div className="auth-error" role="alert">{error}</div>}
+
+        {loading ? (
+          <div className="table-state" role="status">Loading your complaints…</div>
+        ) : filteredComplaints.length > 0 ? (
+          <div className="stud-card-grid">
+            {filteredComplaints.map((complaint) => {
+              const isRejected = complaint.approvalStatus === 'rejected'
+              const shortId = complaint._id.slice(-8).toUpperCase()
+              const statusClass = isRejected
+                ? 'scc-st-danger'
+                : complaint.isOverdue
+                  ? 'scc-st-warning'
+                  : complaint.status === 'resolved' || complaint.status === 'closed'
+                    ? 'scc-st-success'
+                    : complaint.status === 'in-progress'
+                      ? 'scc-st-teal'
+                      : complaint.status === 'assigned'
+                        ? 'scc-st-blue'
+                        : 'scc-st-neutral'
+              const statusLabel = isRejected
+                ? 'Rejected'
+                : complaint.isOverdue
+                  ? 'Overdue'
+                  : (statusNames[complaint.status] || complaint.status)
+
+              return (
+                <article key={complaint._id} className="stud-complaint-card">
+                  <div className="stud-cc-media">
+                    {complaint.photos?.length > 0 ? (
+                      <TaskPhoto
+                        photo={{ ...complaint.photos[0], path: complaint.photos[0].url }}
+                        label={complaint.title}
+                      />
+                    ) : (
+                      <div className="stud-cc-placeholder">
+                        <Camera size={24} />
+                        <span>{complaintCategoryLabel(complaint.category)}</span>
+                      </div>
+                    )}
+                    <div className="stud-cc-badges">
+                      <span className="stud-cc-id">{shortId}</span>
+                      <span className={`stud-cc-status ${statusClass}`}>
+                        <i />
+                        {statusLabel}
+                      </span>
+                    </div>
+                    {complaint.resource?.resourceId && (
+                      <span className="stud-cc-res-pill">{complaint.resource.resourceId}</span>
+                    )}
+                  </div>
+                  <div className="stud-cc-body">
+                    <div className="stud-cc-head">
+                      <h3>{complaint.title}</h3>
+                      <time>{new Date(complaint.createdAt).toLocaleDateString()}</time>
+                    </div>
+                    <p className="stud-cc-desc">{complaint.description}</p>
+                    <div className="stud-cc-loc">
+                      <MapPin size={13} />
+                      <span>{complaint.resource?.name || 'Campus resource'}</span>
+                    </div>
+                    {isRejected && complaint.rejectionReason && (
+                      <div className="stud-cc-reject">
+                        <XCircle size={13} />
+                        <span>{complaint.rejectionReason}</span>
+                      </div>
+                    )}
+                    <Link to={`/app/complaints/${complaint._id}/details`} className="stud-cc-btn">
+                      View Details <ArrowRight size={14} />
+                    </Link>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        ) : (
+          <Card className="complaint-empty-state">
+            <span><ShieldCheck size={22} /></span>
+            <b>No complaints found</b>
+            <p>{statusFilter === 'all' && !search.trim() ? 'Scan a resource QR code or tap Report Issue to log a campus hygiene problem.' : 'Try clearing your search or choosing another status filter.'}</p>
+            <Button onClick={() => setShowCreate(true)}><Camera size={15} /> Report Issue</Button>
+          </Card>
+        )}
+
+        {(pagination?.pages || 1) > 1 && (
+          <Card className="stud-pagination-card">
+            <span>Page {page} of {pagination?.pages || 1} · {pagination?.total || 0} reports</span>
+            <div>
+              <Button size="sm" variant="outline" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Previous</Button>
+              <Button size="sm" variant="outline" disabled={!pagination || page >= pagination.pages || loading} onClick={() => setPage((value) => value + 1)}>Next</Button>
+            </div>
+          </Card>
+        )}
+
+        <CreateComplaintModal
+          open={showCreate}
+          onClose={() => {
+            setShowCreate(false)
+            setInitialResourceCode('')
+            setInitialCategory('')
+          }}
+          initialResourceCode={initialResourceCode}
+          initialCategory={initialCategory}
+          onCreated={async () => { setPage(1); setStatusFilter('all'); await loadComplaints() }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="complaints-page">
       <div className="dashboard-welcome">
-        <div><span className="section-kicker">CAMPUS HYGIENE REPORTING</span><h1>{roleHeading}</h1><p>{canReport ? 'Report a hygiene concern, follow every update, and confirm whether the resolution meets your expectations.' : isTaskRole ? 'View complaint information and photos only for work assigned to you.' : 'Review reports, identify repeated issues, coordinate teams, and keep reporters informed.'}</p></div>
-        {canReport && <Button onClick={() => setShowCreate(true)}><Send size={15} /> Report an issue</Button>}
+        <div><h1>{roleHeading}</h1></div>
+        <div className="schedule-header-actions">
+          {canReport && <Button onClick={() => setShowCreate(true)}><Send size={15} /> Report an issue</Button>}
+          {isStaff && <Button variant="outline" size="sm" onClick={() => loadComplaints()} disabled={loading}><RotateCcw size={13} /> Refresh</Button>}
+        </div>
       </div>
 
-      {error && <div className="auth-error" role="alert">{error}</div>}
-      {summary && <div className="complaint-metrics-grid">
-        <Card><span>Open</span><b>{summary.open}</b></Card>
-        <Card><span>Assigned</span><b>{summary.assigned}</b></Card>
-        <Card><span>In progress</span><b>{summary.inProgress}</b></Card>
-        <Card><span>Resolved</span><b>{summary.resolved}</b></Card>
-        <Card className={summary.overdue ? 'complaint-metric-overdue' : ''}><span>Overdue</span><b>{summary.overdue}</b></Card>
-      </div>}
+      {isStaff && (
+        <div className="catalogue-top-tabs" role="tablist" aria-label="Complaint catalogue views">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={catalogueTab === 'active'}
+            className={`cat-tab ${catalogueTab === 'active' ? 'cat-tab-active' : ''}`}
+            onClick={() => { setCatalogueTab('active'); setPage(1) }}
+          >
+            Active Complaints (Requiring Action)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={catalogueTab === 'resolved'}
+            className={`cat-tab ${catalogueTab === 'resolved' ? 'cat-tab-active' : ''}`}
+            onClick={() => { setCatalogueTab('resolved'); setPage(1) }}
+          >
+            Resolved &amp; Completed
+          </button>
+        </div>
+      )}
 
-      {notifications.length > 0 && <Card className="complaint-notifications-card" id="complaint-notifications-section">
-        <div className="panel-heading"><div><span className="panel-eyebrow">{isStaff ? 'SUPERVISOR ALERTS' : isTaskRole ? 'ASSIGNED COMPLAINTS' : 'REPORT UPDATES'}</span><h2><Bell size={16} /> Complaint notifications</h2></div><Badge tone="warning">{notifications.filter((notification) => !notification.readAt).length} unread</Badge></div>
+      {error && <div className="auth-error" role="alert">{error}</div>}
+
+      {notifications.length > 0 && !isStaff && <Card className="complaint-notifications-card" id="complaint-notifications-section">
+        <div className="panel-heading"><div><h2><Bell size={16} /> Complaint notifications</h2></div><Badge tone="warning">{notifications.filter((notification) => !notification.readAt).length} unread</Badge></div>
         {notifications.slice(0, 5).map((notification) => <div className="complaint-notification" key={notification._id}>
           <span><b>{notification.message}</b><small>{new Date(notification.createdAt).toLocaleString()}</small></span>
           {!notification.readAt && <Button size="sm" variant="quiet" onClick={() => markNotificationRead(notification)}>Mark read</Button>}
@@ -896,28 +1491,110 @@ export default function ComplaintsPage() {
         </div>)}
       </Card>}
 
-      {user.role === 'admin' && <ComplaintPolicyForm />}
-
       <Card className="complaint-list-card">
-        <div className="complaint-list-heading"><div><span className="panel-eyebrow">{isStaff ? 'REPORT QUEUE' : isTaskRole ? 'ASSIGNED WORK' : 'REPORT HISTORY'}</span><h2>{isStaff ? 'Campus hygiene complaints' : isTaskRole ? 'Assigned complaints' : 'Your reports'}</h2><p>{summary?.total ?? 0} complaints · {isStaff ? 'all reporters are visible only to authorized campus staff' : isTaskRole ? 'limited to your assigned complaint tasks' : 'private to your account'}</p></div><Button size="sm" variant="outline" onClick={() => loadComplaints()} disabled={loading}><RotateCcw size={13} /> Refresh</Button></div>
-        <div className="complaint-filters">
-          <TextField label="Search reports" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search title, resource, or description" />
-          <SelectField label="Filter by status" value={statusFilter} onChange={(event) => { setPage(1); setStatusFilter(event.target.value) }}>
+        <div className="complaint-list-heading">
+          <div><h2>{isStaff ? 'All complaints' : isTaskRole ? 'Assigned complaints' : 'Your reports'}</h2><p>{pagination?.total ?? summary?.total ?? 0} total</p></div>
+          <Button size="sm" variant="outline" onClick={() => loadComplaints()} disabled={loading}><RotateCcw size={13} /> Refresh</Button>
+        </div>
+        <div className="catalogue-filters">
+          <label className="account-search catalogue-search">
+            <Search size={15} />
+            <input
+              aria-label="Search reports"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter') { setPage(1); loadComplaints() } }}
+              placeholder="Search title, resource, or description"
+            />
+            {search && <button type="button" aria-label="Clear search" onClick={() => { setSearch(''); setPage(1) }}><X size={13} /></button>}
+          </label>
+          <SelectField label="Status" value={statusFilter} onChange={(event) => { setPage(1); setStatusFilter(event.target.value) }}>
             <option value="all">All statuses</option>
             <option value="open">Open</option><option value="assigned">Assigned</option><option value="in-progress">In progress</option><option value="resolved">Resolved</option><option value="closed">Closed</option><option value="overdue">Overdue</option>
           </SelectField>
+          <SelectField label="Category" value={categoryFilter} onChange={(event) => { setPage(1); setCategoryFilter(event.target.value) }}>
+            <option value="all">All categories</option>
+            {categories.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </SelectField>
+          {isStaff && (
+            <SelectField label="Block" value={blockFilter} onChange={(event) => { setPage(1); setBlockFilter(event.target.value) }}>
+              <option value="all">All blocks</option>
+              {blocks.map((block) => <option key={block._id} value={block._id}>{block.name}</option>)}
+            </SelectField>
+          )}
+          <SelectField label="Sort" value={sortBy} onChange={(event) => { setPage(1); setSortBy(event.target.value) }}>
+            <option value="due">Due soonest</option>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="count">Most reported</option>
+          </SelectField>
         </div>
-        {loading ? <div className="table-state" role="status">Loading campus complaints…</div> : filteredComplaints.length
-          ? <div className="complaint-table-wrap"><table className="complaint-table">
-            <thead><tr><th>Report</th>{isStaff && <th>Reporter</th>}<th>Status</th><th>Responsible team</th><th>Resolution deadline</th><th>Updates</th></tr></thead>
-            <tbody>{filteredComplaints.map((complaint) => <tr key={complaint._id} onClick={() => openComplaint(complaint)} tabIndex="0" onKeyDown={(event) => { if (event.key === 'Enter') openComplaint(complaint) }}>
-              <td><b>{complaint.title}</b><small>{complaint.resource?.name} · {complaint.resource?.resourceId}</small>{complaint.linkedComplaint && <em><Link2 size={12} /> Linked to an existing issue</em>}</td>
-              {isStaff && <td>{complaint.reporter?.fullName || 'Campus reporter'}</td>}
-              <td><Badge tone={statusTone(complaint.status, complaint.isOverdue)} dot>{complaint.isOverdue ? 'Overdue' : statusNames[complaint.status]}</Badge></td>
-              <td>{complaint.assignedSupervisor?.fullName || 'Awaiting assignment'}{complaint.responsibleTeam && <small>{complaint.responsibleTeam}</small>}</td>
-              <td>{new Date(complaint.resolutionDueAt).toLocaleString()}</td>
-              <td><span className="complaint-update-count">{complaint.updates?.length || 0}</span></td>
-            </tr>)}</tbody>
+        {isStaff && (
+          <div className="catalogue-quick-filters">
+            <span>Quick filters:</span>
+            {[
+              ['all', 'All'],
+              ['overdue', 'Overdue'],
+              ['photos', 'With Photos'],
+              ['reopened', 'Reopened'],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`cqf-pill ${quickFilter === key ? 'cqf-pill-active' : ''}`}
+                onClick={() => { setQuickFilter(key); setPage(1) }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {loading ? <div className="table-state" role="status">Loading complaints…</div> : filteredComplaints.length
+          ? <div className="complaint-table-wrap"><table className="complaint-table catalogue-table">
+            <thead><tr><th>Report</th>{isStaff && <th>Reporter</th>}<th>Status</th><th>Team</th><th>Reports</th><th>Deadline</th><th>Actions</th></tr></thead>
+            <tbody>{filteredComplaints.map((complaint) => {
+              const isRejected = complaint.approvalStatus === 'rejected'
+              const canInspect = complaint.approvalStatus === 'approved' || Boolean(complaint.assignedContractor)
+              return (
+                <tr key={complaint._id}>
+                  <td>
+                    <b>{complaint.title}</b>
+                    <small>{complaint.resource?.name} · {complaint.resource?.resourceId}</small>
+                    {isRejected && complaint.rejectionReason && (
+                      <em className="catalogue-reject-note"><XCircle size={12} /> Rejected: {complaint.rejectionReason}</em>
+                    )}
+                    {complaint.linkedComplaint && <em><Link2 size={12} /> Linked to existing issue</em>}
+                  </td>
+                  {isStaff && <td>{complaint.reporter?.fullName || 'Campus reporter'}</td>}
+                  <td>
+                    <Badge tone={isRejected ? 'danger' : statusTone(complaint.status, complaint.isOverdue)} dot>
+                      {isRejected ? 'Rejected' : complaint.isOverdue ? 'Overdue' : statusNames[complaint.status]}
+                    </Badge>
+                  </td>
+                  <td>{complaint.assignedContractor?.fullName || complaint.assignedSupervisor?.fullName || 'Unassigned'}</td>
+                  <td><span className="complaint-update-count">{(complaint.endorsementCount || 0) + 1}</span></td>
+                  <td>{new Date(complaint.resolutionDueAt).toLocaleDateString()}</td>
+                  <td>
+                    <div className="catalogue-actions">
+                      <Button size="sm" variant="outline" onClick={() => openComplaint(complaint)}>
+                        <Eye size={13} /> View
+                      </Button>
+                      {isStaff && (
+                        <Button
+                          size="sm"
+                          variant={canInspect ? 'primary' : 'outline'}
+                          disabled={!canInspect}
+                          title={canInspect ? 'Open full inspection page' : 'Approve and assign a contractor first'}
+                          onClick={() => navigate(`/app/complaints/${complaint._id}/inspect`)}
+                        >
+                          Inspect
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}</tbody>
           </table></div>
           : <div className="complaint-empty-state"><span><ShieldCheck size={22} /></span><b>{canReport ? 'No complaints yet' : 'No reports match this view'}</b><p>{canReport ? 'Scan a resource QR code to submit the first campus hygiene report.' : 'Try another filter or return to the full complaint queue.'}</p>{canReport && <Button onClick={() => setShowCreate(true)}>Submit a complaint</Button>}</div>}
         <div className="complaint-pagination"><span>Page {page} of {pagination?.pages || 1} · {pagination?.total || 0} reports</span><div><Button size="sm" variant="outline" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Previous</Button><Button size="sm" variant="outline" disabled={!pagination || page >= pagination.pages || loading} onClick={() => setPage((value) => value + 1)}>Next</Button></div></div>

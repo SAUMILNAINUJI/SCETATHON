@@ -43,6 +43,7 @@ const reportOptions = [
 ]
 
 const issueLabels = {
+  'dirty-floor': 'Dirty floor',
   'dirty-washroom': 'Dirty washroom',
   'water-leakage': 'Water leakage',
   'overflowing-dustbin': 'Overflowing dustbin',
@@ -64,14 +65,17 @@ function displayScore(score) {
 }
 
 function Metric({ icon: Icon, label, value, caption, tone = 'green' }) {
+  const normalizedTone = tone === 'red' ? 'warning' : tone === 'yellow' ? 'warning' : tone === 'unavailable' ? 'slate' : tone
   return (
-    <Card className={`analytics-metric analytics-metric-${tone}`}>
-      <div className="analytics-metric-top">
-        <span><Icon size={17} /></span>
-        <small>{caption}</small>
+    <Card className={`kpi-card kpi-tone-${normalizedTone}`}>
+      <div className="kpi-card-head">
+        <span className="kpi-card-label">{label}</span>
+        <span className={`kpi-card-icon kpi-icon-${normalizedTone}`}><Icon size={17} strokeWidth={2.1} /></span>
       </div>
-      <p>{label}</p>
-      <strong>{value}</strong>
+      <div className="kpi-card-body kpi-card-body-stack">
+        <strong className="kpi-card-value kpi-card-value-sm">{value}</strong>
+        {caption && <small className="kpi-card-caption">{caption}</small>}
+      </div>
     </Card>
   )
 }
@@ -104,7 +108,7 @@ function PerformanceTable({ title, rows, emptyMessage }) {
   return (
     <Card className="analytics-panel analytics-performance-panel">
       <div className="analytics-panel-heading">
-        <div><span className="panel-eyebrow">LAST 30 DAYS</span><h2>{title}</h2></div>
+        <div><h2>{title}</h2></div>
         <UsersIcon />
       </div>
       <div className="analytics-table-scroll">
@@ -220,7 +224,7 @@ export default function AnalyticsPage() {
   if (error && !analytics) {
     return (
       <div className="analytics-page">
-        <div className="dashboard-welcome"><div><span className="section-kicker">CAMPUS INTELLIGENCE</span><h1>Reports & analytics</h1></div></div>
+        <div className="dashboard-welcome"><div><h1>Reports & analytics</h1></div></div>
         <div className="auth-error" role="alert">{error}</div>
         <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Try again</Button>
       </div>
@@ -239,16 +243,13 @@ export default function AnalyticsPage() {
     <div className="analytics-page">
       <div className="dashboard-welcome analytics-welcome">
         <div>
-          <span className="section-kicker">CAMPUS INTELLIGENCE</span>
           <h1>Reports & analytics</h1>
-          <p>Evidence-led cleaning performance, hygiene scores, and campus block activity.</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)} disabled={loading}>
-          <RefreshCw size={14} className={loading ? 'analytics-spin' : ''} /> Refresh data
+          <RefreshCw size={14} className={loading ? 'analytics-spin' : ''} /> Refresh
         </Button>
       </div>
       {error && <div className="auth-error" role="alert">{error}</div>}
-      <div className="analytics-live-note"><span /> MongoDB snapshot · Last 30 days · Refreshed {new Date(analytics.generatedAt).toLocaleTimeString()}</div>
 
       <div className="analytics-metric-grid">
         <Metric icon={CheckCircle2} label="Cleaning completion" value={metrics.completionPercent == null ? '—' : `${metrics.completionPercent}%`} caption="30-day scheduled tasks" />
@@ -260,15 +261,14 @@ export default function AnalyticsPage() {
 
       <div className="analytics-main-grid">
         <Card className="analytics-panel analytics-trend-panel">
-          <div className="analytics-panel-heading">
-            <div><span className="panel-eyebrow">TASK VOLUME</span><h2>Scheduled vs completed</h2></div>
-            <div className="analytics-toggle" role="group" aria-label="Trend interval">
-              <button type="button" className={trendMode === 'daily' ? 'analytics-toggle-active' : ''} onClick={() => setTrendMode('daily')}>Daily</button>
-              <button type="button" className={trendMode === 'monthly' ? 'analytics-toggle-active' : ''} onClick={() => setTrendMode('monthly')}>Monthly</button>
-            </div>
+        <div className="analytics-panel-heading">
+          <div><h2>Scheduled vs completed</h2></div>
+          <div className="analytics-toggle" role="group" aria-label="Trend interval">
+            <button type="button" className={trendMode === 'daily' ? 'analytics-toggle-active' : ''} onClick={() => setTrendMode('daily')}>Daily</button>
+            <button type="button" className={trendMode === 'monthly' ? 'analytics-toggle-active' : ''} onClick={() => setTrendMode('monthly')}>Monthly</button>
           </div>
-          <p className="analytics-panel-copy">{trendMode === 'daily' ? '14-day' : '12-month'} campus task activity from scheduled and verified cleaning records.</p>
-          <div className="analytics-chart analytics-chart-tall">
+        </div>
+        <div className="analytics-chart analytics-chart-tall">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={trendData} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
                 <CartesianGrid stroke="#edf1ef" vertical={false} />
@@ -284,10 +284,9 @@ export default function AnalyticsPage() {
         </Card>
         <Card className="analytics-panel analytics-issues-panel">
           <div className="analytics-panel-heading">
-            <div><span className="panel-eyebrow">CAMPUS REPORTS</span><h2>Frequently reported issues</h2></div>
+            <div><h2>Frequently reported issues</h2></div>
             <AlertTriangle className="analytics-heading-icon" size={17} />
           </div>
-          <p className="analytics-panel-copy">Reports created in the last 30 days, including linked reporter submissions.</p>
           {analytics.issueFrequency.length ? (
             <div className="analytics-issue-list">
               {analytics.issueFrequency.slice(0, 6).map((issue) => (
@@ -310,10 +309,9 @@ export default function AnalyticsPage() {
 
       <Card className="analytics-panel analytics-heatmap-panel">
         <div className="analytics-panel-heading">
-          <div><span className="panel-eyebrow">CAMPUS HYGIENE MAP</span><h2>Block-by-block cleanliness</h2></div>
+          <div><h2>Block-by-block cleanliness</h2></div>
           <Badge tone="neutral"><Building2 size={12} /> {analytics.heatmap.length} areas</Badge>
         </div>
-        <p className="analytics-panel-copy">Choose a building or block to inspect resource counts, work progress, complaints, and recent verified hygiene scores.</p>
         <div className="heatmap-legend" aria-label="Hygiene score legend">
           <span><i className="heatmap-dot heatmap-dot-green" /> 80–100 healthy</span>
           <span><i className="heatmap-dot heatmap-dot-yellow" /> 50–79 attention</span>
@@ -391,10 +389,9 @@ export default function AnalyticsPage() {
 
       <Card className="analytics-panel analytics-resource-panel">
         <div className="analytics-panel-heading">
-          <div><span className="panel-eyebrow">RESOURCE BREAKDOWN</span><h2>Resource-wise hygiene score</h2></div>
+          <div><h2>Resource-wise hygiene score</h2></div>
           <Droplets className="analytics-heading-icon" size={17} />
         </div>
-        <p className="analytics-panel-copy">Scores are based on the previous 30 days. Resources without verified ratings are shown as unavailable.</p>
         <div className="analytics-table-scroll">
           <table className="analytics-table">
             <thead><tr><th>Campus resource</th><th>Type</th><th>Scheduled</th><th>Completed</th><th>Complaints</th><th>Verified rating</th><th>Hygiene</th></tr></thead>
@@ -420,19 +417,16 @@ export default function AnalyticsPage() {
       <Card className="analytics-formula-card">
         <div className="analytics-formula-icon"><ShieldCheck size={18} /></div>
         <div>
-          <span className="panel-eyebrow">TRANSPARENT RULE-BASED SCORE</span>
-          <h2>How hygiene is calculated</h2>
-          <p><b>Score = completion (40 points) + verified hygiene rating (40 points) + complaint history (20 points).</b> Completion is the verified completed-task share of scheduled tasks; verified rating is the average supervisor-verified numeric cleaning rating; complaint points decrease with up to five reports in the last 30 days.</p>
-          <p>Scores: green 80–100, yellow 50–79, red below 50. A resource without scheduled tasks or a verified numeric rating is <b>unavailable</b>, not zero. Campus averages include only resources with a calculable score.</p>
+          <h2>Hygiene score formula</h2>
+          <p><b>Completion (40) + Verified rating (40) + Complaints (20)</b> — Green 80–100 · Yellow 50–79 · Red &lt;50.</p>
         </div>
       </Card>
 
       <Card className="analytics-panel analytics-report-panel">
         <div className="analytics-panel-heading">
-          <div><span className="panel-eyebrow">DOWNLOAD CENTER</span><h2>Export campus reports</h2></div>
+          <div><h2>Export reports</h2></div>
           <ArrowDownToLine className="analytics-heading-icon" size={18} />
         </div>
-        <p className="analytics-panel-copy">Download database-backed operational reports in PDF or Excel format.</p>
         <form className="analytics-report-form" onSubmit={downloadReport}>
           <SelectField label="Report type" value={reportType} onChange={(event) => setReportType(event.target.value)}>
             {reportOptions.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
@@ -448,9 +442,7 @@ export default function AnalyticsPage() {
           </Button>
         </form>
         {exportError && <p className="auth-error analytics-export-error" role="alert">{exportError}</p>}
-        <div className="analytics-report-note"><BarChart3 size={14} /> Supervisor exports only include resources within assigned campus areas.</div>
       </Card>
-      <p className="analytics-updated">Data refreshed from campus records at {new Date(analytics.generatedAt).toLocaleString()}.</p>
     </div>
   )
 }

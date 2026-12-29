@@ -37,7 +37,7 @@ export default function ComplaintOverview({ role }) {
   return (
     <Card className="complaint-overview-card">
       <div className="panel-heading">
-        <div><span className="panel-eyebrow">CAMPUS HYGIENE REPORTS</span><h2>{['student', 'faculty'].includes(role) ? 'Your complaints' : 'Complaint monitoring'}</h2></div>
+        <div><h2>{['student', 'faculty'].includes(role) ? 'Your complaints' : 'Complaint monitoring'}</h2></div>
         <Link to="/app/complaints" className="task-overview-link">Open complaint centre <ArrowRight size={14} /></Link>
       </div>
       {error && <div className="auth-error task-overview-error" role="alert">{error}</div>}

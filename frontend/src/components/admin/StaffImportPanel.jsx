@@ -82,8 +82,8 @@ export default function StaffImportPanel({ onImported }) {
     <Card className="staff-import-panel">
       <div className="staff-import-heading">
         <span className="staff-import-icon"><FileJson2 size={18} /></span>
-        <div><h2>Import staff from JSON</h2><p>Preview and validate up to 50 workers, contractors or supervisors before creating accounts.</p></div>
-        <a className="staff-sample-link" href="/sample-staff-50.json" download>Download 50-record sample</a>
+        <div><h2>Import staff from JSON</h2></div>
+        <a className="staff-sample-link" href="/sample-staff-50.json" download>Download sample JSON</a>
       </div>
 
       <div className="staff-import-security-note">

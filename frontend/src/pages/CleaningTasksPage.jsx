@@ -148,7 +148,7 @@ function TaskCard({ task, role, onAction }) {
 function NotificationsCard({ notifications, unreadCount, onRead, busyId }) {
   return (
     <Card className="task-notifications-card">
-      <div className="panel-heading"><div><span className="panel-eyebrow">ASSIGNMENT ALERTS</span><h2>Notifications</h2></div><Badge tone={unreadCount ? 'warning' : 'neutral'}>{unreadCount} unread</Badge></div>
+      <div className="panel-heading"><div><h2>Notifications</h2></div><Badge tone={unreadCount ? 'warning' : 'neutral'}>{unreadCount} unread</Badge></div>
       {notifications.length ? <div className="task-notification-list">{notifications.map((notification) => (
         <article className={`task-notification ${notification.readAt ? '' : 'task-notification-unread'}`} key={notification._id}>
           <span className="task-notification-icon"><Bell size={14} /></span>
@@ -301,18 +301,42 @@ export default function CleaningTasksPage() {
   return (
     <div className="cleaning-tasks-page">
       <div className="dashboard-welcome">
-        <div><span className="section-kicker">CAMPUS OPERATIONS</span><h1>{heading}</h1><p>{workspaceCopy[user.role]}</p></div>
+        <div><h1>{heading}</h1></div>
         {user.role === 'admin' && <div className="schedule-header-actions"><Link className="button button-outline" to="/app/schedules"><CalendarClock size={14} /> Manage schedules</Link></div>}
       </div>
       <div className="task-summary-row">
-        <Card><span><CalendarClock size={15} /></span><b>{summary.total}</b><small>Assigned tasks</small></Card>
-        <Card><span><Clock3 size={15} /></span><b>{summary.pending}</b><small>Pending</small></Card>
-        <Card className={summary.overdue ? 'task-summary-overdue' : ''}><span><AlertTriangle size={15} /></span><b>{summary.overdue}</b><small>Overdue</small></Card>
-        <Card><span><CheckCircle2 size={15} /></span><b>{summary.completed}</b><small>Completed</small></Card>
+        <Card className="kpi-card">
+          <div className="kpi-card-head">
+            <span className="kpi-card-label">Assigned tasks</span>
+            <span className="kpi-card-icon kpi-icon-blue"><CalendarClock size={17} strokeWidth={2.1} /></span>
+          </div>
+          <div className="kpi-card-body"><strong className="kpi-card-value">{summary.total}</strong></div>
+        </Card>
+        <Card className="kpi-card">
+          <div className="kpi-card-head">
+            <span className="kpi-card-label">Pending</span>
+            <span className="kpi-card-icon kpi-icon-amber"><Clock3 size={17} strokeWidth={2.1} /></span>
+          </div>
+          <div className="kpi-card-body"><strong className="kpi-card-value">{summary.pending}</strong></div>
+        </Card>
+        <Card className="kpi-card">
+          <div className="kpi-card-head">
+            <span className="kpi-card-label">Overdue</span>
+            <span className="kpi-card-icon kpi-icon-danger"><AlertTriangle size={17} strokeWidth={2.1} /></span>
+          </div>
+          <div className="kpi-card-body"><strong className={`kpi-card-value ${summary.overdue ? 'kpi-value-danger' : ''}`}>{summary.overdue}</strong></div>
+        </Card>
+        <Card className="kpi-card">
+          <div className="kpi-card-head">
+            <span className="kpi-card-label">Completed</span>
+            <span className="kpi-card-icon kpi-icon-green"><CheckCircle2 size={17} strokeWidth={2.1} /></span>
+          </div>
+          <div className="kpi-card-body"><strong className="kpi-card-value">{summary.completed}</strong></div>
+        </Card>
       </div>
       <NotificationsCard notifications={notifications} unreadCount={unreadCount} onRead={markNotificationRead} busyId={notificationBusy} />
       <Card className="cleaning-task-list-card">
-        <div className="account-list-heading"><div><h2>Cleaning tasks</h2><p>{summary.total} tasks in your role-based view</p></div><Button variant="outline" size="sm" onClick={refresh} disabled={loading}>Refresh tasks</Button></div>
+        <div className="account-list-heading"><div><h2>Cleaning tasks</h2><p>{summary.total} tasks</p></div><Button variant="outline" size="sm" onClick={refresh} disabled={loading}>Refresh</Button></div>
         <div className="admin-filters task-filters">
           <label className="account-search"><input aria-label="Search tasks" value={search} onChange={(event) => changeFilter(() => setSearch(event.target.value))} placeholder="Search task or resource" /></label>
           <SelectField label="Filter by status" aria-label="Filter by status" value={statusFilter} onChange={(event) => changeFilter(() => setStatusFilter(event.target.value))}><option value="all">All tasks</option><option value="scheduled">Scheduled</option><option value="pending">Pending</option><option value="in-progress">In progress</option><option value="pending-verification">Awaiting verification</option><option value="re-clean-required">Re-clean required</option><option value="rejected">Rejected</option><option value="overdue">Overdue</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></SelectField>
@@ -322,7 +346,6 @@ export default function CleaningTasksPage() {
           <div className="cleaning-task-list">{tasks.map((task) => <TaskCard key={task.id} task={task} role={user.role} onAction={openAction} />)}</div>
         ) : <div className="task-list-empty"><CalendarClock size={23} /><b>No cleaning tasks found</b><span>{user.role === 'admin' ? 'Create a recurring schedule to generate campus cleaning tasks.' : 'New tasks will appear here when they are assigned to your account.'}</span>{user.role === 'admin' && <Link to="/app/schedules">Configure cleaning schedules <ArrowRight size={14} /></Link>}</div>}
         <div className="admin-pagination"><span>Showing {pagination.total ? (page - 1) * 10 + 1 : 0}–{Math.min(page * 10, pagination.total)} of {pagination.total}</span><div><Button variant="outline" size="sm" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}>Previous</Button><span>Page {page} of {Math.max(pagination.pages, 1)}</span><Button variant="outline" size="sm" onClick={() => setPage((value) => Math.min(pagination.pages, value + 1))} disabled={page >= pagination.pages || loading}>Next</Button></div></div>
-        <div className="account-list-foot"><ShieldCheck size={14} /> Priority is rule-based: resource usage 40%, existing complaints 35%, and task delay 25%.</div>
       </Card>
       <TaskActionDialog
         open={['worker', 'contractor'].includes(actionMode)}

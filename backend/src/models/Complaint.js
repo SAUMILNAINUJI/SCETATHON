@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 
 export const COMPLAINT_CATEGORIES = [
+  'dirty-floor',
   'dirty-washroom',
   'water-leakage',
   'overflowing-dustbin',
@@ -69,6 +70,22 @@ const complaintSchema = new mongoose.Schema(
     qualityEscalatedAt: { type: Date },
     rejectionCount: { type: Number, min: 0, default: 0 },
     reopenCount: { type: Number, min: 0, default: 0 },
+    approvalStatus: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+    rejectionReason: { type: String, trim: true, maxlength: 500, default: '' },
+    reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    reviewedAt: { type: Date },
+    workTypeCategory: { type: String, trim: true, maxlength: 120, default: '' },
+    officerInstructions: { type: String, trim: true, maxlength: 500, default: '' },
+    targetDeadline: { type: Date },
+    previousAssignments: {
+      type: [new mongoose.Schema({
+        contractor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        contractorName: { type: String, trim: true },
+        assignedAt: { type: Date },
+        archivedAt: { type: Date, default: Date.now },
+      }, { _id: false })],
+      default: [],
+    },
     escalationHistory: { type: [escalationSchema], default: [] },
     cleanlinessRating: { type: Number, min: 1, max: 5 },
     ratingComment: { type: String, trim: true, maxlength: 500 },

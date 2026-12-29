@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarClock, Edit3, Play, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { CalendarClock, CalendarDays, Edit3, List, Play, Plus, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import Badge from '../components/ui/Badge.jsx'
 import Button from '../components/ui/Button.jsx'
@@ -7,6 +7,7 @@ import Card from '../components/ui/Card.jsx'
 import Modal from '../components/ui/Modal.jsx'
 import SelectField from '../components/ui/SelectField.jsx'
 import TextField from '../components/ui/TextField.jsx'
+import ScheduleCalendarView from '../components/admin/ScheduleCalendarView.jsx'
 import { api, getApiError } from '../lib/api.js'
 
 const frequencyOptions = [
@@ -172,6 +173,7 @@ export default function AdminSchedulesPage() {
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState(null)
   const [generating, setGenerating] = useState(false)
+  const [viewMode, setViewMode] = useState('list') // 'list' | 'calendar'
 
   useEffect(() => {
     let active = true
@@ -220,10 +222,36 @@ export default function AdminSchedulesPage() {
   return (
     <div className="admin-management-page">
       <div className="dashboard-welcome">
-        <div><span className="section-kicker">CAMPUS OPERATIONS</span><h1>Cleaning schedules</h1><p>Configure recurring resource frequencies and automatic contractor assignments.</p></div>
-        <div className="schedule-header-actions"><Button variant="outline" onClick={generateTasks} disabled={generating}><Play size={15} />{generating ? 'Generating…' : 'Generate tasks now'}</Button><Button onClick={() => openEditor()} disabled={!unscheduledResources.length}><Plus size={16} /> Add schedule</Button></div>
+        <div><h1>Cleaning schedules</h1></div>
+        <div className="schedule-header-actions">
+          <div className="analytics-toggle" role="group" aria-label="Schedule view">
+            <button
+              type="button"
+              className={viewMode === 'list' ? 'analytics-toggle-active' : ''}
+              onClick={() => setViewMode('list')}
+            >
+              <List size={14} /> List
+            </button>
+            <button
+              type="button"
+              className={viewMode === 'calendar' ? 'analytics-toggle-active' : ''}
+              onClick={() => setViewMode('calendar')}
+            >
+              <CalendarDays size={14} /> Calendar view
+            </button>
+          </div>
+          <Button variant="outline" onClick={generateTasks} disabled={generating}><Play size={15} />{generating ? 'Generating…' : 'Generate tasks'}</Button>
+          <Button onClick={() => openEditor()} disabled={!unscheduledResources.length}><Plus size={16} /> Add schedule</Button>
+        </div>
       </div>
       {error && <div className="auth-error admin-inline-error" role="alert">{error}<button type="button" onClick={refresh}>Retry</button></div>}
+      {viewMode === 'calendar' ? (
+        <ScheduleCalendarView
+          resources={resources}
+          contractors={contractors}
+          schedules={schedules}
+        />
+      ) : (
       <Card className="admin-list-card">
         <div className="account-list-heading"><div><h2>Recurring schedules</h2><p>{schedules.length} configured · {unscheduledResources.length} resources without a schedule</p></div><Button variant="outline" size="sm" onClick={refresh} disabled={loading}><RefreshCw size={13} /> Refresh</Button></div>
         {loading ? <div className="table-state" role="status">Loading cleaning schedules…</div> : (
@@ -246,8 +274,8 @@ export default function AdminSchedulesPage() {
             </table>
           </div>
         )}
-        <div className="account-list-foot"><ShieldCheck size={14} /> Each resource can have one schedule. Daily tasks are generated at 6:00 UTC, 13:00 UTC and 20:00 UTC for multiple-daily frequencies.</div>
       </Card>
+      )}
       <ScheduleForm open={editorOpen} onClose={() => setEditorOpen(false)} schedule={editing} resources={resources} contractors={contractors} onSaved={refresh} />
     </div>
   )

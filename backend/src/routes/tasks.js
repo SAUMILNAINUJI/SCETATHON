@@ -2,6 +2,7 @@ import { Router } from 'express'
 import {
   assignTaskWorker,
   completeTask,
+  contractorReviewEvidence,
   requestReclean,
   serveTaskPhoto,
   startTaskCleaning,
@@ -34,6 +35,7 @@ router.post('/:taskId/verify-resource', authorize('worker'), requireSameOrigin, 
 router.post('/:taskId/start', authorize('worker'), requireSameOrigin, startTaskCleaning)
 router.post('/:taskId/submit', authorize('worker'), requireSameOrigin, cleaningEvidenceUpload, submitTaskCleaning)
 router.patch('/:taskId/reclean', authorize('contractor'), requireSameOrigin, requestReclean)
+router.patch('/:taskId/contractor-review', authorize('contractor'), requireSameOrigin, contractorReviewEvidence)
 router.patch('/:taskId/verify', authorize('admin', 'supervisor'), requireSameOrigin, verifyTaskSubmission)
 router.patch('/:taskId/complete', authorize('worker'), requireSameOrigin, completeTask)
 
